@@ -4,7 +4,7 @@
 
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| Do first | weekend | 2p hotseat (hidden pick), then PeerJS | Vanilla JS + canvas, circle physics only | Pool/8-ball + simultaneous card play (Sushi Go, Diplomacy) |
+| Active | weekend | 2p hotseat (hidden pick), then PeerJS | Vanilla JS + canvas, circle physics only | Pool/8-ball + simultaneous card play (Sushi Go, Diplomacy) |
 
 **Kill if:** one spell is always the right answer, or the shot is decided before spells matter.
 
@@ -103,12 +103,12 @@ Art: **2D stereotypical wizards** as simple silhouettes either side of the table
 
 | Issue | Status |
 |---|---|
-| MVP | Do first |
-| About box crediting /u/Ninwa | Do first |
-| Spell table to 15 cards | Next |
-| Table surfaces left by spells | Next |
-| PeerJS with hidden picks | Next |
-| Deckbuilding between frames | Later |
+| MVP | Active |
+| About box crediting /u/Ninwa | Active |
+| Spell table to 15 cards | Pending |
+| Table surfaces left by spells | Pending |
+| PeerJS with hidden picks | Pending |
+| Deckbuilding between frames | Not planned |
 
 ## 7. Inspiration
 

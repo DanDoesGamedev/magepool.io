@@ -9,7 +9,7 @@ labels: Epic
 
 | Status | Size | Players | Stack |
 |---|---|---|---|
-| Do first / Next / Later | evening / weekend | solo / hotseat / online | |
+| Active / Planned / Pending / Not planned | evening / weekend | solo / hotseat / online | |
 
 **Design:** [`specs/design.md`](../blob/main/specs/design.md)
 
