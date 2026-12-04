@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>New Game</title>
+  <!-- Open Graph: replace REPO with this repo's name; add a 1200x630 og.jpg -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Dan Does Gamedev">
+  <meta property="og:title" content="New Game">
+  <meta property="og:description" content="One sentence that sells the game.">
+  <meta property="og:url" content="https://dandoesgamedev.github.io/REPO/">
+  <meta property="og:image" content="https://dandoesgamedev.github.io/REPO/og.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070b18; color: #e6ecff; font-family: system-ui, sans-serif; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .quit { position: fixed; top: 12px; left: 12px; padding: 6px 12px; border: 1px solid #22d3ee;
+            color: #22d3ee; text-decoration: none; border-radius: 6px; background: #070b18cc; }
+  </style>
+</head>
+<body>
+  <!-- Every DDGD game keeps a Quit button back to the hub -->
+  <a class="quit" href="/">Quit</a>
+  <canvas id="game"></canvas>
+  <script type="module" src="game.js"></script>
+</body>
+</html>

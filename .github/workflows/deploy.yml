@@ -1,0 +1,60 @@
+name: Check and deploy
+
+# PRs: check only. Pushes to main: check, then publish to
+# https://dandoesgamedev.github.io/<this-repo>/
+# The hub picks up ddgd.json on its next hourly sync (or run "Sync games" there by hand).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate ddgd.json
+        run: node scripts/validate-manifest.mjs
+      - name: Run tests (if the game has any)
+        run: |
+          if [ -f package.json ] && grep -q '"test"' package.json; then
+            npm ci || npm install
+            npm test
+          else
+            echo "No tests yet."
+          fi
+
+  deploy:
+    needs: check
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build site folder
+        # Static game: copy everything except repo plumbing. Add a build step here if the game ever needs one.
+        run: |
+          mkdir -p _site
+          rsync -a --exclude '.git' --exclude '.github' --exclude '_site' --exclude 'scripts' --exclude 'node_modules' ./ _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
