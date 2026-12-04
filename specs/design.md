@@ -1,12 +1,14 @@
-# GAME NAME — Design
+# Mage Pool — Design
 
-> **One line:** what the player does, and why it's fun.
+> **One line:** Two wizards play pool. Every shot, both secretly pick a spell card (ice wall, fireball, levitate), and both spells go off at once, mid-roll.
 
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| wip | evening / weekend | solo / hotseat / online | Vanilla JS + canvas | Game A, Game B |
+| Do first | weekend | 2p hotseat (hidden pick), then PeerJS | Vanilla JS + canvas, circle physics only | Pool/8-ball + simultaneous card play (Sushi Go, Diplomacy) |
 
-**Kill if:** the test that tells you to stop, in one sentence.
+**Kill if:** one spell is always the right answer, or the shot is decided before spells matter.
+
+**Credit:** original idea by **/u/Ninwa** (Reddit). Credit in the About box.
 
 ---
 
@@ -14,71 +16,114 @@
 
 ```mermaid
 flowchart LR
-  A[Start] --> B[Player acts] --> C[Game reacts] --> D{Win or lose?}
-  D -- no --> B
-  D -- yes --> E[Score / restart]
+  A[Shooter aims] --> P[Both pick a spell in secret]
+  P --> S[Shot fires, time slows]
+  S --> R[Both spells resolve together]
+  R --> B[Balls settle]
+  B --> C{4 potted?}
+  C -- no --> N[Swap shooter] --> A
+  C -- yes --> W[Winner]
 ```
 
-- **Hook:** the one rule that makes this different
-- **Fail state:** how you lose
-- **Win state:** how you win
+- **Hook:** the **hidden simultaneous pick**. "He always casts ice wall, so I'll fire up my ball." It's a mind game on top of a physics shot.
+- **Win state:** first to pot **4** of your balls.
+- **Online is cheap:** only the card id is sent per pick.
 
 ## 2. Rules
 
-### Turn / frame
-- Bullet per rule. Short.
+### A turn (from Dan's notes in the Masterfile)
+- One mage **shoots**; the other **doesn't**. Both may **cast**.
+- Neither sees the other's spell until it happens. **Both resolve at the same moment.**
+- Hand: **3 spells** drawn from a **6-card deck**. Played spells are discarded and you draw back to 3.
 
-### Edge cases
-- What happens when two rules collide
+### Spell timing
+
+```mermaid
+sequenceDiagram
+  participant S as Shooter
+  participant O as Opponent
+  participant T as Table
+  S->>T: aim + power (locked)
+  S->>T: pick spell (hidden)
+  O->>T: pick spell (hidden)
+  T->>T: cue strikes, time slows
+  T-->>S: both spells trigger at t = spell_delay
+  T->>T: physics resumes until rest
+```
+
+- Spells trigger on a timer after the strike (`spell_delay`). Some spells, like levitate, have a duration.
+- **Table surfaces** (slick, sticky) stay after some spells → Later issue.
+
+### Hotseat hidden pick
+- Picker A chooses → screen blanks → "Pass to B" → B chooses → resolve.
 
 ## 3. Content as data
 
-Everything the player meets is a row in `data/*.json`. Logic reads rows; it never hard-codes them.
-
 | File | One row is | Key fields |
 |---|---|---|
-| `data/things.json` | one thing | `id`, `name`, ... |
+| `data/spells.json` | a spell card | `id`, `name`, `target` (ball/table/zone), `effect`, `params`, `duration` |
+| `data/decks.json` | a starting deck | `id`, `spells[]` |
+| `data/tables.json` | a table layout | `id`, `pockets[]`, `balls[]`, `friction` |
 
 ```json
-{ "id": "example", "name": "Example" }
+{ "id": "ice_wall", "name": "Ice Wall", "target": "zone",
+  "effect": "spawn_wall", "params": { "length": 120, "bounce": 0.9 }, "duration": 2.0 }
 ```
+
+MVP deck (6): **Ice Wall, Fireball (burns through walls), Levitate, Gust, Shrink, Anchor**.
 
 ### Tunables (`data/tunables.json`)
 
-| Key | Meaning | Start value |
+| Key | Meaning | Start |
 |---|---|---|
-| `example_speed` | how fast things move | 1.0 |
+| `table_friction` | rolling slowdown | 0.985 |
+| `slowmo_scale` | time scale while spells act | 0.25 |
+| `spell_delay` | seconds after strike | 0.4 |
+| `hand_size` | spells in hand | 3 |
+| `balls_to_win` | potted to win | 4 |
 
 ## 4. Screens
 
 ```mermaid
 flowchart LR
-  T[Title] --> P[Play] --> R[Result] --> T
+  T[Title + About /u/Ninwa] --> G[Table] --> H[Hidden pick overlay] --> G
+  G --> R[Result]
 ```
+
+Art: **2D stereotypical wizards** as simple silhouettes either side of the table. Felt green, glowing spell shapes.
 
 ## 5. MVP (first build)
 
-- [ ] Smallest playable thing
-- [ ] ...
+- [ ] Pool physics: 8 balls (4 each), 6 pockets, circle collisions
+- [ ] Hand of 3 from a 6-card deck
+- [ ] Hotseat hidden picks; spells trigger together on a timer
+- [ ] First to pot 4 wins
 
 ## 6. Roadmap
 
-One issue = one thing. Order is a suggestion.
-
-| # | Issue | Status |
-|---|---|---|
-| | MVP | Do first |
+| Issue | Status |
+|---|---|
+| MVP | Do first |
+| About box crediting /u/Ninwa | Do first |
+| Spell table to 15 cards | Next |
+| Table surfaces left by spells | Next |
+| PeerJS with hidden picks | Next |
+| Deckbuilding between frames | Later |
 
 ## 7. Inspiration
 
-From the source notes (brain `projects/gamedev/`). Short quotes only.
-
-- **Note:** `note.md` — what it adds
-- **Prior art:** games that do something similar, and what to take or avoid
+- **Masterfile › Puzzle › Mage Pool [/u/Ninwa]:** the original vignette. Time slows on the strike, ice barrier vs fire ball, the table left **slick**, levitate running out mid-plan, "both magicians have run out of magic, time resumes".
+- **Dan's notes under it:** spells as cards from a hand (deckbuilding), only one mage shoots per turn, hidden simultaneous resolve. These rules make it a game.
+- **Prior art:**
+  - **Billiards physics:** circle-circle elastic collision with friction is ~80 lines. No library needed.
+  - **Simultaneous reveal (Sushi Go, Diplomacy, Yomi):** reading the opponent is the fun.
+  - **Peggle / Snooker games:** aim line + power is a known-good UI.
 
 ## 8. Open questions
 
-- [ ] Question → who/what decides it (playtest, Dan, data)
+- [ ] Can the non-shooter's spell *help* them (e.g. pot their own ball)? → yes in the note's spirit; playtest
+- [ ] Fouls (potting the opponent's ball) → keep 8-ball simple: it counts for them
+- [ ] Is "both mages out of magic → time resumes" a mana bar? → Later, if spells feel too cheap
 
 ---
 
