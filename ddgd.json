@@ -2,7 +2,20 @@
   "title": "Mage Pool",
   "tag": "Spell pool · hotseat or vs CPU",
   "detail": "Two wizards play pool. Both secretly cast a spell every shot, mid-roll.",
-  "status": "wip",
-  "version": "0.2",
-  "order": 100
+  "status": "live",
+  "version": "0.1",
+  "order": 100,
+  "shots": {
+    "steps": [
+      {
+        "click": "#watch"
+      },
+      {
+        "wait": 3800
+      }
+    ],
+    "count": 3,
+    "every": 2200,
+    "clip": "canvas"
+  }
 }

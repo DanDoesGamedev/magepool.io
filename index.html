@@ -101,7 +101,7 @@
     <div class="chip p2" id="chip1"></div>
   </div>
 
-  <div id="panel" class="hidden">
+  <div id="panel" class="hidden" data-ddgd-bottom-bar>
     <div id="prompt"></div>
     <div class="hand" id="hand"></div>
     <div class="row" id="actions"></div>
@@ -129,6 +129,7 @@
         </div>
       </div>
       <div class="links">
+        <button class="btn quiet" id="watch">Watch two CPUs</button>
         <button class="btn quiet" id="openRules">How to play</button>
         <button class="btn quiet" id="openAbout">About</button>
       </div>
@@ -174,6 +175,7 @@
   </dialog>
 
   <script type="module" src="game.js"></script>
+  <script src="/ddgd-version.js" defer></script>
   <script src="/ddgd-version.js" defer></script>
 </body>
 </html>

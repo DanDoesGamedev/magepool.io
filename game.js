@@ -19,7 +19,7 @@ const canvas = $('game'), g = canvas.getContext('2d');
 
 // ---------------------------------------------------------------- state
 const S = {
-  mode: null,          // 'hotseat' | 'cpu'
+  mode: null,          // 'hotseat' | 'cpu' | 'watch' (CPU vs CPU attract mode)
   diff: null,          // difficulty row (cpu mode)
   match: null,
   phase: 'title',      // title | aim | think | cover | pick | target | play | result | over
@@ -33,26 +33,35 @@ const S = {
   play: null,          // playback {result, next, t}
   lastResult: null,
 };
-const name = i => (S.mode === 'cpu' ? (i === 0 ? 'You' : 'CPU') : `P${i + 1}`);
-const isCpu = i => S.mode === 'cpu' && i === 1;
+const name = i => (S.mode === 'cpu' ? (i === 0 ? 'You' : 'CPU') : S.mode === 'watch' ? `CPU ${i + 1}` : `P${i + 1}`);
+const isCpu = i => S.mode === 'watch' || (S.mode === 'cpu' && i === 1);
+const WATCH_DIFF = 'medium';
+const WATCH_FIRST_SEED = 3; // first Watch after load replays a vetted opening where both CPUs cast (carousel capture)
+let watchedOnce = false;
+let gen = 0; // bumped on new match / back to title, so stale CPU replies and timers are dropped
+const later = (ms, fn) => { const g0 = gen; setTimeout(() => gen === g0 && fn(), ms); };
 
 // ---------------------------------------------------------------- CPU (worker, sync fallback)
 let worker = null;
 try { worker = new Worker(new URL('./src/cpu-worker.js', import.meta.url), { type: 'module' }); } catch { worker = null; }
 function cpu(kind, shot) {
+  const g0 = gen;
   const started = performance.now();
   const msg = { kind, data, match: S.match, diff: S.diff, shot };
   const work = worker
     ? new Promise(res => { worker.onmessage = e => res(e.data); worker.postMessage(msg); })
     : new Promise(res => setTimeout(() => res(kind === 'shot' ? planShot(data, S.match, S.diff) : planReaction(data, S.match, shot, S.diff)), 30));
-  return work.then(out => new Promise(res => setTimeout(() => res(out), Math.max(0, S.diff.think_ms - (performance.now() - started)))));
+  return work.then(out => new Promise(res => setTimeout(() => gen === g0 && res(out), Math.max(0, S.diff.think_ms - (performance.now() - started)))));
 }
 
 // ---------------------------------------------------------------- turn flow
 function startMatch(mode) {
+  gen++;
   S.mode = mode;
-  S.diff = mode === 'cpu' ? difficulties[+$('diff').value] : null;
-  S.match = newMatch(data, { seed: (Date.now() % 2147483647) | 0 });
+  S.diff = mode === 'cpu' ? difficulties[+$('diff').value] : mode === 'watch' ? difficulties.find(d => d.id === WATCH_DIFF) : null;
+  const fixed = mode === 'watch' && !watchedOnce;
+  if (mode === 'watch') watchedOnce = true;
+  S.match = newMatch(data, { seed: fixed ? WATCH_FIRST_SEED : (Date.now() % 2147483647) | 0 });
   show('title', false); show('over', false);
   $('hud').classList.remove('hidden'); $('panel').classList.remove('hidden');
   beginTurn();
@@ -63,12 +72,14 @@ function beginTurn() {
   const s = S.match.shooter;
   if (isCpu(s)) {
     S.phase = 'think';
-    ui(`<b>CPU</b> is lining up a shot…`);
+    ui(`<b>${name(s)}</b> is lining up a shot…`);
     cpu('shot').then(plan => {
-      S.shot = plan.shot; S.casts[1] = plan.cast;
-      S.queue = [0];
-      ui(`CPU has aimed and picked a spell in secret.`, [btn('Pick your spell', nextPick, 'go')]);
+      if (S.phase !== 'think') return;
+      S.shot = plan.shot; S.casts[s] = plan.cast;
+      S.queue = [1 - s];
       S.phase = 'aim-shown';
+      if (isCpu(1 - s)) { ui(`<b>${name(s)}</b> has aimed and picked a spell in secret.`); later(900, nextPick); }
+      else ui(`CPU has aimed and picked a spell in secret.`, [btn('Pick your spell', nextPick, 'go')]);
     });
     return;
   }
@@ -95,8 +106,8 @@ function nextPick() {
   const i = S.queue.shift();
   if (isCpu(i)) {
     S.phase = 'think';
-    ui(`<b>CPU</b> is picking a spell…`);
-    cpu('react', S.shot).then(c => { S.casts[1] = c; nextPick(); });
+    ui(`<b>${name(i)}</b> is picking a spell…`);
+    cpu('react', S.shot).then(c => { if (S.phase !== 'think') return; S.casts[i] = c; nextPick(); });
     return;
   }
   if (S.mode === 'hotseat') {
@@ -157,6 +168,7 @@ function finishPlay() {
   if (!bits.length) bits.push('No spells, nothing potted');
   if (next.winner !== null) return gameOver();
   S.phase = 'result';
+  if (S.mode === 'watch') { ui(bits.join(' · ')); later(1400, beginTurn); return; }
   ui(bits.join(' · '), [btn(`${name(next.shooter)} to shoot`, beginTurn, 'go')]);
 }
 
@@ -174,6 +186,7 @@ function gameOver() {
 function show(id, on) { $(id).classList.toggle('show', on); }
 function btn(label, fn, kind = '', disabled = false) { return { label, fn, kind, disabled }; }
 function ui(prompt, actions = [], hand = null, selected = null) {
+  if (S.mode === 'watch') actions = [...actions, btn('Stop watching', toTitle, 'quiet')];
   $('prompt').innerHTML = prompt;
   const handEl = $('hand');
   handEl.replaceChildren(...(hand || []).map(id => {
@@ -203,7 +216,7 @@ function hud() {
     el.innerHTML = i === 0 ? `${HAT}<span class="name">${name(i)}</span><span class="pips">${pips}</span>`
       : `<span class="pips">${pips}</span><span class="name">${name(i)}</span>${HAT}`;
   });
-  $('status').textContent = S.mode === 'cpu' ? S.diff.name : `Shot ${S.match.turn}`;
+  $('status').textContent = S.mode === 'cpu' ? S.diff.name : S.mode === 'watch' ? `Watching · ${S.diff.name}` : `Shot ${S.match.turn}`;
 }
 
 // ---------------------------------------------------------------- view transform
@@ -406,11 +419,14 @@ diffInput.addEventListener('input', syncDiff); syncDiff();
 $('playHotseat').onclick = () => startMatch('hotseat');
 $('playCpu').onclick = () => startMatch('cpu');
 $('rematch').onclick = () => startMatch(S.mode);
-$('toTitle').onclick = () => {
-  S.phase = 'title'; S.match = null;
+$('watch').onclick = () => startMatch('watch');
+$('toTitle').onclick = toTitle;
+function toTitle() {
+  gen++;
+  S.phase = 'title'; S.match = null; S.mode = null;
   show('over', false); show('title', true);
   $('hud').classList.add('hidden'); $('panel').classList.add('hidden');
-};
+}
 $('openRules').onclick = () => $('rules').showModal();
 $('openAbout').onclick = () => $('about').showModal();
 document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
