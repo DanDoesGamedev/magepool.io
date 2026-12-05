@@ -3,7 +3,7 @@
   "tag": "Spell pool · hotseat or vs CPU",
   "detail": "Two wizards play pool. Both secretly cast a spell every shot, mid-roll.",
   "status": "live",
-  "version": "0.1",
+  "version": "1.0",
   "order": 100,
   "shots": {
     "steps": [
