@@ -1,0 +1,44 @@
+[
+  {
+    "id": "ice_wall", "name": "Ice Wall", "glyph": "❄",
+    "text": "A wall of ice appears where you tap. Drag to turn it.",
+    "target": "point", "effect": "spawn_wall", "order": 1,
+    "params": { "length": 150, "bounce": 0.9 }, "duration": 3.0,
+    "colour": "#7dd3fc"
+  },
+  {
+    "id": "anchor", "name": "Anchor", "glyph": "⚓",
+    "text": "Pin a ball in place. It can't move, and things bounce off it.",
+    "target": "ball", "effect": "freeze", "order": 2,
+    "params": {}, "duration": 2.5,
+    "colour": "#94a3b8"
+  },
+  {
+    "id": "shrink", "name": "Shrink", "glyph": "✦",
+    "text": "Shrink a ball. It gets light, so a hit sends it flying.",
+    "target": "ball", "effect": "scale", "order": 3,
+    "params": { "factor": 0.5 }, "duration": 3.0,
+    "colour": "#a3e635"
+  },
+  {
+    "id": "levitate", "name": "Levitate", "glyph": "☁",
+    "text": "Lift a ball. It floats over balls, walls and pockets, then drops.",
+    "target": "ball", "effect": "lift", "order": 4,
+    "params": {}, "duration": 1.5,
+    "colour": "#f0abfc"
+  },
+  {
+    "id": "gust", "name": "Gust", "glyph": "➶",
+    "text": "Wind pushes every ball near the tap. Drag to aim it.",
+    "target": "point", "effect": "impulse", "order": 5,
+    "params": { "mode": "directional", "radius": 180, "force": 400 }, "duration": 0,
+    "colour": "#e2e8f0"
+  },
+  {
+    "id": "fireball", "name": "Fireball", "glyph": "✹",
+    "text": "Blast balls away from the tap. Melts ice walls it touches.",
+    "target": "point", "effect": "impulse", "order": 6,
+    "params": { "mode": "radial", "radius": 150, "force": 900, "melts": true }, "duration": 0,
+    "colour": "#fb923c"
+  }
+]

@@ -1,0 +1,8 @@
+[
+  { "id": "easy", "name": "Apprentice", "shot_samples": 10, "top_shots": 2, "opp_guesses": 0, "pessimism": 0,
+    "aim_noise": 0.05, "power_noise": 0.15, "spell_skill": 0.35, "think_ms": 600 },
+  { "id": "medium", "name": "Adept", "shot_samples": 28, "top_shots": 4, "opp_guesses": 2, "pessimism": 0.3,
+    "aim_noise": 0.018, "power_noise": 0.07, "spell_skill": 0.75, "think_ms": 400 },
+  { "id": "hard", "name": "Archmage", "shot_samples": 56, "top_shots": 6, "opp_guesses": 4, "pessimism": 0.5,
+    "aim_noise": 0.004, "power_noise": 0.03, "spell_skill": 1.0, "think_ms": 200 }
+]

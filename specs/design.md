@@ -4,7 +4,7 @@
 
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| Active | weekend | 2p hotseat (hidden pick), then PeerJS | Vanilla JS + canvas, circle physics only | Pool/8-ball + simultaneous card play (Sushi Go, Diplomacy) |
+| Active | weekend | 2p hotseat (hidden pick) or vs CPU, then PeerJS | Vanilla JS + canvas, circle physics only | Pool/8-ball + simultaneous card play (Sushi Go, Diplomacy) |
 
 **Kill if:** one spell is always the right answer, or the shot is decided before spells matter.
 
@@ -63,7 +63,8 @@ sequenceDiagram
 |---|---|---|
 | `data/spells.json` | a spell card | `id`, `name`, `target` (ball/table/zone), `effect`, `params`, `duration` |
 | `data/decks.json` | a starting deck | `id`, `spells[]` |
-| `data/tables.json` | a table layout | `id`, `pockets[]`, `balls[]`, `friction` |
+| `data/tables.json` | a table layout | `id`, `pockets[]`, `balls[]`, `head_spot` |
+| `data/difficulties.json` | a CPU skill level | `shot_samples`, `top_shots`, `opp_guesses`, `pessimism`, `aim_noise`, `power_noise`, `spell_skill` |
 
 ```json
 { "id": "ice_wall", "name": "Ice Wall", "target": "zone",
@@ -76,7 +77,8 @@ MVP deck (6): **Ice Wall, Fireball (burns through walls), Levitate, Gust, Shrink
 
 | Key | Meaning | Start |
 |---|---|---|
-| `table_friction` | rolling slowdown | 0.985 |
+| `table_friction` | rolling slowdown per 1/120 s | 0.993 |
+| `rolling_decel` | constant slowdown, units/s² | 60 |
 | `slowmo_scale` | time scale while spells act | 0.25 |
 | `spell_delay` | seconds after strike | 0.4 |
 | `hand_size` | spells in hand | 3 |
@@ -105,6 +107,7 @@ Art: **2D stereotypical wizards** as simple silhouettes either side of the table
 |---|---|
 | MVP | Active |
 | About box crediting /u/Ninwa | Active |
+| CPU opponent with difficulty slider (#8) | Active |
 | Spell table to 15 cards | Pending |
 | Table surfaces left by spells | Pending |
 | PeerJS with hidden picks | Pending |
@@ -121,8 +124,8 @@ Art: **2D stereotypical wizards** as simple silhouettes either side of the table
 
 ## 8. Open questions
 
-- [ ] Can the non-shooter's spell *help* them (e.g. pot their own ball)? → yes in the note's spirit; playtest
-- [ ] Fouls (potting the opponent's ball) → keep 8-ball simple: it counts for them
+- [x] Can the non-shooter's spell *help* them (e.g. pot their own ball)? → yes; any spell can affect any ball
+- [x] Fouls (potting the opponent's ball) → keep 8-ball simple: it counts for them
 - [ ] Is "both mages out of magic → time resumes" a mana bar? → Later, if spells feel too cheap
 
 ---

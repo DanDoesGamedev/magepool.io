@@ -1,4 +1,28 @@
 {
   "background": "#070b18",
-  "accent": "#22d3ee"
+  "accent": "#22d3ee",
+
+  "sim_hz": 480,
+  "record_every": 4,
+  "max_shot_time": 14,
+  "table_friction": 0.993,
+  "rolling_decel": 60,
+  "rest_speed": 6,
+  "max_power": 2600,
+  "ball_bounce": 0.94,
+  "cushion_bounce": 0.78,
+  "wall_thickness": 8,
+
+  "spell_delay": 0.4,
+  "slowmo_scale": 0.25,
+  "slowmo_hold": 0.8,
+  "slowmo_ramp": 0.5,
+
+  "hand_size": 3,
+  "balls_to_win": 4,
+  "scratch_penalty": 0,
+
+  "aim_pull_full": 320,
+  "target_snap": 45,
+  "aim_guide_length": 600
 }

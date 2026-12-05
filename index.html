@@ -2,9 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Mage Pool</title>
-  <!-- Open Graph: replace magepool.io with this repo's name; add a 1200x630 og.jpg -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Dan Does Gamedev">
   <meta property="og:title" content="Mage Pool">
@@ -13,16 +12,167 @@
   <meta property="og:image" content="https://dandoesgamedev.github.io/magepool.io/og.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <style>
-    html, body { margin: 0; height: 100%; background: #070b18; color: #e6ecff; font-family: system-ui, sans-serif; }
-    canvas { display: block; width: 100%; height: 100%; }
-    .quit { position: fixed; top: 12px; left: 12px; padding: 6px 12px; border: 1px solid #22d3ee;
-            color: #22d3ee; text-decoration: none; border-radius: 6px; background: #070b18cc; }
+    :root {
+      --bg: #070b18; --ink: #e6ecff; --muted: #9aa6c8; --line: #24304f;
+      --accent: #22d3ee; --p1: #f59e0b; --p2: #c084fc;
+      --hud: 52px;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+      font: 500 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    canvas { display: block; position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+    .quit { position: fixed; top: 10px; left: 10px; z-index: 30; padding: 8px 12px; min-height: 36px;
+      border: 1px solid var(--accent); color: var(--accent); text-decoration: none; border-radius: 4px; background: #070b18cc; }
+
+    /* HUD: one chip per mage, prompt in the middle */
+    #hud { position: fixed; top: 0; left: 0; right: 0; height: var(--hud); z-index: 10;
+      display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; padding: 0 10px 0 78px; pointer-events: none; }
+    .chip { display: flex; align-items: center; gap: 6px; font-weight: 650; font-size: 13px; white-space: nowrap; }
+    .chip.p2 { justify-content: flex-end; }
+    .chip svg { width: 18px; height: 18px; flex: none; }
+    .chip .pips { display: flex; gap: 3px; }
+    .chip .pip { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; }
+    .chip .pip.on { background: currentColor; }
+    .chip.turn .name { text-decoration: underline 2px; text-underline-offset: 4px; }
+    #hud .p1 { color: var(--p1); } #hud .p2 { color: var(--p2); }
+    #status { font-size: 12px; color: var(--muted); text-align: center; }
+
+    /* Bottom panel: prompt, actions, spell hand */
+    #panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 8px 10px calc(10px + env(safe-area-inset-bottom));
+      background: linear-gradient(transparent, #070b18 30%); display: flex; flex-direction: column; gap: 8px; align-items: center; }
+    #prompt { font-size: 14px; text-align: center; max-width: 560px; min-height: 20px; }
+    #prompt b { color: var(--accent); font-weight: 650; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .btn { min-height: 44px; padding: 0 18px; border-radius: 4px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font-weight: 650; }
+    .btn.go { background: var(--accent); color: #04131a; }
+    .btn:disabled { opacity: .35; cursor: default; }
+    .btn.quiet { border-color: var(--line); color: var(--muted); }
+    .hand { display: flex; gap: 8px; justify-content: center; }
+    .card { width: 104px; min-height: 76px; padding: 8px; border-radius: 6px; text-align: left;
+      background: #0d1428; border: 1px solid var(--line); border-top: 3px solid var(--c); display: flex; flex-direction: column; gap: 2px; }
+    .card .g { font-size: 22px; line-height: 1; color: var(--c); }
+    .card .n { font-weight: 650; font-size: 13px; }
+    .card .t { display: none; font-size: 11.5px; color: var(--muted); }
+    .card[aria-pressed="true"] { background: #13203d; border-color: var(--c); }
+    @media (min-width: 760px) and (min-height: 560px) { .card { width: 150px; } .card .t { display: block; } }
+
+    /* Full-screen layers: title, pass-the-device cover, game over */
+    .layer { position: fixed; inset: 0; z-index: 20; display: none; overflow-y: auto; background: var(--bg); padding: 64px 20px 24px; }
+    .layer.show { display: block; }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    h1 { font-size: 44px; font-weight: 800; letter-spacing: -.02em; margin: 8px 0 4px; line-height: 1.05; }
+    h1 .p { color: var(--accent); }
+    .lede { color: var(--muted); font-size: 16px; margin: 0 0 22px; max-width: 34em; }
+    .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 620px) { .modes { grid-template-columns: 1fr; } h1 { font-size: 36px; } }
+    .mode { border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 6px; padding: 16px; background: #0b1224;
+      display: flex; flex-direction: column; gap: 10px; }
+    .mode h2 { margin: 0; font-size: 18px; font-weight: 650; display: flex; gap: 8px; align-items: center; }
+    .mode h2 span { color: var(--c); font-size: 22px; }
+    .mode p { margin: 0; color: var(--muted); }
+    .mode .btn { align-self: flex-start; }
+    .slider { display: grid; gap: 4px; }
+    .slider input { width: 100%; accent-color: var(--p2); height: 32px; }
+    .slider .ticks { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+    .slider .ticks b { color: var(--ink); font-weight: 650; }
+    .links { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+    dialog { background: #0b1224; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; max-width: min(520px, 92vw); padding: 18px 20px; }
+    dialog::backdrop { background: #000a; }
+    dialog h3 { margin: 0 0 8px; font-size: 18px; }
+    dialog ul { padding-left: 18px; margin: 8px 0; } dialog li { margin: 4px 0; }
+    dialog a { color: var(--accent); }
+    .center { min-height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; max-width: 520px; margin: 0 auto; gap: 14px; }
+    .center h2 { font-size: 30px; margin: 0; font-weight: 800; }
+    .center p { margin: 0; color: var(--muted); }
+    #cover h2 .who, #over h2 .who { color: var(--c); }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <!-- Every DDGD game keeps a Quit button back to the hub -->
   <a class="quit" href="/">Quit</a>
   <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="chip p1" id="chip0"></div>
+    <div id="status"></div>
+    <div class="chip p2" id="chip1"></div>
+  </div>
+
+  <div id="panel" class="hidden">
+    <div id="prompt"></div>
+    <div class="hand" id="hand"></div>
+    <div class="row" id="actions"></div>
+  </div>
+
+  <section class="layer show" id="title">
+    <div class="wrap">
+      <h1>Mage <span class="p">Pool</span></h1>
+      <p class="lede">Two wizards play pool. Every shot, both of you secretly pick a spell, and both go off at once, mid-roll. First to pot 4 of your balls wins.</p>
+      <div class="modes">
+        <div class="mode" style="--c: var(--p1)">
+          <h2><span>⇄</span> Hotseat</h2>
+          <p>Two mages, one screen. Pass the device for each secret pick.</p>
+          <button class="btn go" id="playHotseat">Play hotseat</button>
+        </div>
+        <div class="mode" style="--c: var(--p2)">
+          <h2><span>✦</span> Versus CPU</h2>
+          <p>Duel a CPU wizard. It reads the table, but not your hand.</p>
+          <label class="slider">
+            <span>CPU skill: <b id="diffName"></b></span>
+            <input type="range" id="diff" min="0" max="2" step="1" value="1" aria-describedby="diffName">
+            <span class="ticks" id="diffTicks"></span>
+          </label>
+          <button class="btn go" id="playCpu">Duel the CPU</button>
+        </div>
+      </div>
+      <div class="links">
+        <button class="btn quiet" id="openRules">How to play</button>
+        <button class="btn quiet" id="openAbout">About</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="layer" id="cover">
+    <div class="center">
+      <h2>Pass to <span class="who" id="coverWho"></span></h2>
+      <p id="coverText"></p>
+      <button class="btn go" id="coverGo"></button>
+    </div>
+  </section>
+
+  <section class="layer" id="over">
+    <div class="center">
+      <h2><span class="who" id="overWho"></span> wins</h2>
+      <p id="overText"></p>
+      <div class="row">
+        <button class="btn go" id="rematch">Rematch</button>
+        <button class="btn quiet" id="toTitle">Title</button>
+      </div>
+    </div>
+  </section>
+
+  <dialog id="rules">
+    <h3>How to play</h3>
+    <ul>
+      <li><b>Aim:</b> drag back from anywhere on the table, like a slingshot. Tap to point at a spot. Lock the shot.</li>
+      <li><b>Cast:</b> both mages pick one spell in secret (or pass). The shooter picks first, then the other mage, who saw the aim.</li>
+      <li><b>Resolve:</b> the cue strikes, time slows, and <b>both spells go off together</b>.</li>
+      <li>Amber balls are P1's, lilac are P2's. A ball counts for its owner, whoever potted it.</li>
+      <li>You hold 3 spells from a 6-spell deck. Cast spells are replaced. Shooter swaps every turn.</li>
+    </ul>
+    <button class="btn" data-close>Got it</button>
+  </dialog>
+
+  <dialog id="about">
+    <h3>About</h3>
+    <p>Original idea by <b>/u/Ninwa</b> on Reddit (r/gameideas): two magicians playing pool, time slowing as spells fly.</p>
+    <p>Built by <a href="/">DanDoesGamedev</a>.</p>
+    <button class="btn" data-close>Close</button>
+  </dialog>
+
   <script type="module" src="game.js"></script>
 </body>
 </html>

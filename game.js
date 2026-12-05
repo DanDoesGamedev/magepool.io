@@ -1,23 +1,421 @@
-// Entry point. Convention: content lives in data/*.json, logic lives here (or in modules beside it).
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
+// Mage Pool — browser client. Rules and physics live in src/ (pure, tested headless);
+// this file is input, screens and drawing.
+import { makeCtx, aimGuide, ballAt, FLAGS } from './src/sim.js';
+import { newMatch, playTurn } from './src/rules.js';
+import { planShot, planReaction } from './src/cpu.js';
 
-const tunables = await fetch('data/tunables.json').then(r => r.json());
+const load = f => fetch(`data/${f}.json`).then(r => r.json());
+const [tunables, spells, decks, tables, difficulties] =
+  await Promise.all(['tunables', 'spells', 'decks', 'tables', 'difficulties'].map(load));
+const data = { tunables, spells, decks, tables, difficulties };
+const tun = tunables;
+const { table: T } = makeCtx(data, 'classic');
+const SPELL = Object.fromEntries(spells.map(s => [s.id, s]));
+const COL = { p: ['#f59e0b', '#c084fc'], cue: '#f4f1e8', felt: '#0d4632', feltEdge: '#0a3726', rail: '#3a2417', railEdge: '#24160d', pocket: '#020409' };
+const RAIL = 30;
 
-function resize() {
-  canvas.width = innerWidth * devicePixelRatio;
-  canvas.height = innerHeight * devicePixelRatio;
+const $ = id => document.getElementById(id);
+const canvas = $('game'), g = canvas.getContext('2d');
+
+// ---------------------------------------------------------------- state
+const S = {
+  mode: null,          // 'hotseat' | 'cpu'
+  diff: null,          // difficulty row (cpu mode)
+  match: null,
+  phase: 'title',      // title | aim | think | cover | pick | target | play | result | over
+  shot: null,          // {angle, power}
+  casts: [null, null], // secret picks this turn, by player
+  queue: [],           // players still to pick
+  picker: null,        // who is picking now
+  spell: null,         // spell id being targeted
+  target: null,        // {x, y, angle, ballId}
+  drag: null,          // pointer drag in world units
+  play: null,          // playback {result, next, t}
+  lastResult: null,
+};
+const name = i => (S.mode === 'cpu' ? (i === 0 ? 'You' : 'CPU') : `P${i + 1}`);
+const isCpu = i => S.mode === 'cpu' && i === 1;
+
+// ---------------------------------------------------------------- CPU (worker, sync fallback)
+let worker = null;
+try { worker = new Worker(new URL('./src/cpu-worker.js', import.meta.url), { type: 'module' }); } catch { worker = null; }
+function cpu(kind, shot) {
+  const started = performance.now();
+  const msg = { kind, data, match: S.match, diff: S.diff, shot };
+  const work = worker
+    ? new Promise(res => { worker.onmessage = e => res(e.data); worker.postMessage(msg); })
+    : new Promise(res => setTimeout(() => res(kind === 'shot' ? planShot(data, S.match, S.diff) : planReaction(data, S.match, shot, S.diff)), 30));
+  return work.then(out => new Promise(res => setTimeout(() => res(out), Math.max(0, S.diff.think_ms - (performance.now() - started)))));
 }
-addEventListener('resize', resize);
-resize();
 
-function frame() {
-  ctx.fillStyle = tunables.background;
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = tunables.accent;
-  ctx.font = `${32 * devicePixelRatio}px system-ui`;
-  ctx.textAlign = 'center';
-  ctx.fillText('New DDGD game', canvas.width / 2, canvas.height / 2);
-  requestAnimationFrame(frame);
+// ---------------------------------------------------------------- turn flow
+function startMatch(mode) {
+  S.mode = mode;
+  S.diff = mode === 'cpu' ? difficulties[+$('diff').value] : null;
+  S.match = newMatch(data, { seed: (Date.now() % 2147483647) | 0 });
+  show('title', false); show('over', false);
+  $('hud').classList.remove('hidden'); $('panel').classList.remove('hidden');
+  beginTurn();
 }
-frame();
+
+function beginTurn() {
+  S.shot = null; S.casts = [null, null]; S.spell = null; S.target = null; S.play = null;
+  const s = S.match.shooter;
+  if (isCpu(s)) {
+    S.phase = 'think';
+    ui(`<b>CPU</b> is lining up a shot…`);
+    cpu('shot').then(plan => {
+      S.shot = plan.shot; S.casts[1] = plan.cast;
+      S.queue = [0];
+      ui(`CPU has aimed and picked a spell in secret.`, [btn('Pick your spell', nextPick, 'go')]);
+      S.phase = 'aim-shown';
+    });
+    return;
+  }
+  S.phase = 'aim';
+  aimUi();
+}
+
+function aimUi() {
+  const s = S.match.shooter;
+  const pw = S.shot ? ` · power <b>${Math.round(S.shot.power * 100)}%</b>` : '';
+  ui(`<b>${name(s)}</b> shoot. Drag back from anywhere, like a slingshot. Tap to point.${pw}`,
+    [btn('Lock shot', lockShot, 'go', !S.shot)]);
+}
+
+function lockShot() {
+  if (!S.shot) return;
+  const s = S.match.shooter;
+  S.queue = [s, 1 - s];
+  nextPick();
+}
+
+function nextPick() {
+  if (!S.queue.length) return resolve();
+  const i = S.queue.shift();
+  if (isCpu(i)) {
+    S.phase = 'think';
+    ui(`<b>CPU</b> is picking a spell…`);
+    cpu('react', S.shot).then(c => { S.casts[1] = c; nextPick(); });
+    return;
+  }
+  if (S.mode === 'hotseat') {
+    S.phase = 'cover';
+    const c = $('cover');
+    c.style.setProperty('--c', COL.p[i]);
+    $('coverWho').textContent = name(i);
+    $('coverText').textContent = `${name(1 - i)}, look away. ${name(i)} picks a spell in secret${i === S.match.shooter ? '' : ', knowing the aim'}.`;
+    $('coverGo').textContent = `I'm ${name(i)}`;
+    $('coverGo').onclick = () => { show('cover', false); pick(i); };
+    show('cover', true);
+    $('coverGo').focus();
+    return;
+  }
+  pick(i);
+}
+
+function pick(i) {
+  S.phase = 'pick'; S.picker = i; S.spell = null; S.target = null;
+  const role = i === S.match.shooter ? 'Your shot is locked.' : `${name(S.match.shooter)}'s aim is shown.`;
+  ui(`<b>${name(i)}</b>, pick a spell. ${role}`, [btn('Pass (keep hand)', () => commit(null), 'quiet')], S.match.players[i].hand);
+}
+
+function chooseSpell(id) {
+  S.phase = 'target'; S.spell = id; S.target = null;
+  targetUi();
+}
+
+function targetUi() {
+  const sp = SPELL[S.spell];
+  const how = sp.target === 'ball' ? 'Tap a ball.' : (sp.effect === 'spawn_wall' || sp.params.mode === 'directional' ? 'Tap a spot, drag to turn it.' : 'Tap a spot.');
+  ui(`<b>${sp.name}</b>: ${sp.text} ${how}`,
+    [btn('Back', () => pick(S.picker), 'quiet'), btn('Cast', () => commit({ spell: S.spell, ...S.target }), 'go', !S.target)],
+    S.match.players[S.picker].hand, S.spell);
+}
+
+function commit(cast) {
+  S.casts[S.picker] = cast;
+  S.spell = null; S.target = null;
+  nextPick();
+}
+
+function resolve() {
+  const { match, result } = playTurn(data, S.match, S.shot, S.casts, { record: true });
+  S.play = { result, next: match, t: 0, revealed: false };
+  S.phase = 'play';
+  ui('', [btn('Skip', () => { S.play.t = result.duration; }, 'quiet')]);
+}
+
+function finishPlay() {
+  const { result, next } = S.play;
+  S.match = next;
+  S.lastResult = result;
+  const bits = [];
+  result.casts.forEach(c => c && bits.push(`${name(c.by)} cast <b>${SPELL[c.spell].name}</b>`));
+  [0, 1].forEach(i => result.gained[i] && bits.push(`${name(i)} +${result.gained[i]}`));
+  if (result.scratch) bits.push('cue ball potted, back to the spot');
+  if (!bits.length) bits.push('No spells, nothing potted');
+  if (next.winner !== null) return gameOver();
+  S.phase = 'result';
+  ui(bits.join(' · '), [btn(`${name(next.shooter)} to shoot`, beginTurn, 'go')]);
+}
+
+function gameOver() {
+  S.phase = 'over';
+  const w = S.match.winner;
+  $('over').style.setProperty('--c', COL.p[w]);
+  $('overWho').textContent = name(w);
+  $('overText').textContent = `${S.match.players[0].potted}–${S.match.players[1].potted} after ${S.match.turn - 1} shots.`;
+  show('over', true);
+  $('rematch').focus();
+}
+
+// ---------------------------------------------------------------- DOM helpers
+function show(id, on) { $(id).classList.toggle('show', on); }
+function btn(label, fn, kind = '', disabled = false) { return { label, fn, kind, disabled }; }
+function ui(prompt, actions = [], hand = null, selected = null) {
+  $('prompt').innerHTML = prompt;
+  const handEl = $('hand');
+  handEl.replaceChildren(...(hand || []).map(id => {
+    const sp = SPELL[id], el = document.createElement('button');
+    el.className = 'card'; el.style.setProperty('--c', sp.colour);
+    el.setAttribute('aria-pressed', String(id === selected));
+    el.innerHTML = `<span class="g">${sp.glyph}</span><span class="n">${sp.name}</span><span class="t">${sp.text}</span>`;
+    el.onclick = () => chooseSpell(id);
+    return el;
+  }));
+  $('actions').replaceChildren(...actions.map(a => {
+    const el = document.createElement('button');
+    el.className = `btn ${a.kind}`; el.textContent = a.label; el.disabled = a.disabled; el.onclick = a.fn;
+    return el;
+  }));
+  hud();
+}
+
+const HAT = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1 L15 14 H5 Z M2 15 H18 V17 H2 Z" fill="currentColor"/></svg>';
+function hud() {
+  if (!S.match) return;
+  [0, 1].forEach(i => {
+    const p = S.match.players[i];
+    const pips = Array.from({ length: tun.balls_to_win }, (_, k) => `<span class="pip ${k < p.potted ? 'on' : ''}"></span>`).join('');
+    const el = $(`chip${i}`);
+    el.classList.toggle('turn', S.match.shooter === i && S.phase !== 'play');
+    el.innerHTML = i === 0 ? `${HAT}<span class="name">${name(i)}</span><span class="pips">${pips}</span>`
+      : `<span class="pips">${pips}</span><span class="name">${name(i)}</span>${HAT}`;
+  });
+  $('status').textContent = S.mode === 'cpu' ? S.diff.name : `Shot ${S.match.turn}`;
+}
+
+// ---------------------------------------------------------------- view transform
+// Landscape screens show the table as is; portrait screens turn it 90° so it fills the phone.
+let view = new DOMMatrix(), inv = new DOMMatrix(), dpr = 1;
+function layout() {
+  dpr = devicePixelRatio || 1;
+  canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
+  const top = S.phase === 'title' ? 0 : 56;
+  const bottom = $('panel').classList.contains('hidden') ? 0 : $('panel').offsetHeight;
+  const aw = innerWidth - 16, ah = innerHeight - top - bottom - 8;
+  const portrait = ah > aw;
+  const ow = T.width + RAIL * 2, oh = T.height + RAIL * 2;
+  const s = portrait ? Math.min(aw / oh, ah / ow) : Math.min(aw / ow, ah / oh);
+  view = new DOMMatrix().translate(innerWidth / 2, top + 4 + ah / 2).rotate(portrait ? 90 : 0).scale(s).translate(-T.width / 2, -T.height / 2);
+  inv = view.inverse();
+}
+const toWorld = e => { const p = inv.transformPoint(new DOMPoint(e.clientX, e.clientY)); return { x: p.x, y: p.y }; };
+
+// ---------------------------------------------------------------- input
+canvas.addEventListener('pointerdown', e => {
+  const w = toWorld(e);
+  if (S.phase === 'aim') { S.drag = { start: w, moved: false }; canvas.setPointerCapture(e.pointerId); }
+  else if (S.phase === 'target') {
+    const sp = SPELL[S.spell];
+    if (sp.target === 'ball') {
+      const id = ballAt(S.match.balls, w.x, w.y, tun.target_snap);
+      if (id !== null) { const b = S.match.balls[id]; S.target = { ballId: id, x: b.x, y: b.y, angle: 0 }; targetUi(); }
+    } else {
+      const def = sp.effect === 'spawn_wall' ? S.shot.angle + Math.PI / 2 : S.shot.angle;
+      S.target = { x: clamp(w.x, 0, T.width), y: clamp(w.y, 0, T.height), angle: def, ballId: null };
+      S.drag = { start: w, moved: false }; canvas.setPointerCapture(e.pointerId);
+      targetUi();
+    }
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!S.drag) return;
+  const w = toWorld(e), dx = S.drag.start.x - w.x, dy = S.drag.start.y - w.y, d = Math.hypot(dx, dy);
+  if (d > 10) S.drag.moved = true;
+  if (!S.drag.moved) return;
+  if (S.phase === 'aim') { S.shot = { angle: Math.atan2(dy, dx), power: clamp(d / tun.aim_pull_full, 0.02, 1) }; aimUi(); }
+  else if (S.phase === 'target' && S.target) S.target.angle = Math.atan2(-dy, -dx);
+});
+canvas.addEventListener('pointerup', e => {
+  if (!S.drag) return;
+  if (S.phase === 'aim' && !S.drag.moved) {
+    const w = toWorld(e), cue = S.match.balls[0];
+    S.shot = { angle: Math.atan2(w.y - cue.y, w.x - cue.x), power: S.shot ? S.shot.power : 0.5 };
+    aimUi();
+  }
+  S.drag = null;
+});
+addEventListener('keydown', e => {
+  if (S.phase !== 'aim') return;
+  const sh = S.shot || { angle: 0, power: 0.5 };
+  const step = e.shiftKey ? 0.002 : 0.01;
+  const k = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, 0.02], ArrowDown: [0, -0.02] }[e.key];
+  if (k) { S.shot = { angle: sh.angle + k[0], power: clamp(sh.power + k[1], 0.02, 1) }; aimUi(); e.preventDefault(); }
+  if (e.key === 'Enter' && S.shot) lockShot();
+});
+
+// ---------------------------------------------------------------- drawing
+function draw(now) {
+  const dt = Math.min(0.05, (now - (draw.last || now)) / 1000); draw.last = now;
+  layout();
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = tun.background; g.fillRect(0, 0, canvas.width, canvas.height);
+  g.setTransform(new DOMMatrix().scale(dpr).multiply(view));
+
+  drawTable();
+  let balls = S.match ? S.match.balls.map(b => [b.x, b.y, b.r, b.potted ? FLAGS.POTTED : 0]) : titleBalls();
+  let walls = [];
+
+  if (S.phase === 'play') {
+    const P = S.play, r = P.result;
+    const slow = P.t < r.triggerT + tun.slowmo_hold ? tun.slowmo_scale
+      : Math.min(1, tun.slowmo_scale + (1 - tun.slowmo_scale) * (P.t - r.triggerT - tun.slowmo_hold) / tun.slowmo_ramp);
+    P.t += dt * slow;
+    const f = r.frames[Math.min(r.frames.length - 1, Math.floor(P.t * tun.sim_hz / tun.record_every))];
+    balls = f.b; walls = f.w;
+    if (P.t >= r.triggerT) drawReveal(r, P.t - r.triggerT);
+    if (P.t >= r.duration) { P.t = r.duration; finishPlay(); }
+  }
+
+  for (const w of walls) {
+    g.strokeStyle = SPELL.ice_wall.colour; g.lineCap = 'round';
+    g.lineWidth = tun.wall_thickness + 6; g.globalAlpha = 0.25; line(w[0], w[1], w[2], w[3]);
+    g.lineWidth = tun.wall_thickness; g.globalAlpha = 1; line(w[0], w[1], w[2], w[3]);
+  }
+  if (S.match && showAim()) drawAim();
+  balls.forEach((b, i) => drawBall(i, b));
+  if (S.phase === 'target' && S.target) drawTarget(SPELL[S.spell], S.target);
+
+  requestAnimationFrame(draw);
+}
+const showAim = () => S.shot && ['aim', 'aim-shown', 'pick', 'target', 'think', 'cover'].includes(S.phase) && S.phase !== 'cover';
+
+function drawTable() {
+  roundRect(-RAIL, -RAIL, T.width + RAIL * 2, T.height + RAIL * 2, 18); g.fillStyle = COL.rail; g.fill();
+  g.lineWidth = 3; g.strokeStyle = COL.railEdge; g.stroke();
+  g.fillStyle = COL.felt; g.fillRect(0, 0, T.width, T.height);
+  g.strokeStyle = COL.feltEdge; g.lineWidth = 4; g.strokeRect(2, 2, T.width - 4, T.height - 4);
+  g.strokeStyle = '#ffffff14'; g.lineWidth = 2; line(T.head_spot[0], 0, T.head_spot[0], T.height);
+  for (const p of T.pockets) { g.fillStyle = COL.pocket; circle(p.x, p.y, p.r); g.fill(); }
+}
+
+function drawBall(i, [x, y, r, fl]) {
+  if (fl & FLAGS.POTTED) return;
+  const owner = S.match ? S.match.balls[i].owner : (i === 0 ? -1 : (i % 2));
+  const lifted = fl & FLAGS.LIFTED;
+  if (lifted) { g.fillStyle = '#0006'; circle(x + 8, y + 10, r); g.fill(); }
+  const lx = lifted ? x - 4 : x, ly = lifted ? y - 6 : y;
+  g.fillStyle = owner < 0 ? COL.cue : COL.p[owner];
+  circle(lx, ly, r); g.fill();
+  g.fillStyle = '#ffffff55'; circle(lx - r * 0.35, ly - r * 0.35, r * 0.35); g.fill();
+  if (fl & FLAGS.FROZEN) ring(lx, ly, r + 4, SPELL.anchor.colour, 3);
+  if (fl & FLAGS.SHRUNK) ring(lx, ly, r + 4, SPELL.shrink.colour, 2);
+  if (lifted) ring(lx, ly, r + 5, SPELL.levitate.colour, 2);
+}
+
+function drawAim() {
+  const cue = S.match.balls[0], { angle, power } = S.shot;
+  const guide = aimGuide(T, S.match.balls, angle, tun.aim_guide_length);
+  const sc = S.match.shooter, col = COL.p[sc];
+  g.setLineDash([8, 8]); g.strokeStyle = col; g.lineWidth = 2; g.globalAlpha = 0.8;
+  line(cue.x, cue.y, guide.x, guide.y); g.setLineDash([]);
+  ring(guide.x, guide.y, T.ball_radius, col, 1.5); g.globalAlpha = 1;
+  // the cue stick, pulled back by power
+  const back = 20 + power * 120, ux = Math.cos(angle), uy = Math.sin(angle);
+  g.save(); roundRect(-RAIL, -RAIL, T.width + RAIL * 2, T.height + RAIL * 2, 18); g.clip(); // keep the stick on the table
+  g.strokeStyle = '#d6b98c'; g.lineWidth = 7; g.lineCap = 'round';
+  line(cue.x - ux * (back + 10), cue.y - uy * (back + 10), cue.x - ux * (back + 230), cue.y - uy * (back + 230));
+  g.restore();
+}
+
+function drawTarget(sp, t) {
+  g.strokeStyle = sp.colour; g.fillStyle = sp.colour; g.lineWidth = 3;
+  if (sp.target === 'ball') { ring(t.x, t.y, T.ball_radius + 8, sp.colour, 3); return; }
+  if (sp.effect === 'spawn_wall') {
+    const h = sp.params.length / 2, ca = Math.cos(t.angle), sa = Math.sin(t.angle);
+    g.globalAlpha = 0.7; g.lineWidth = tun.wall_thickness; g.lineCap = 'round';
+    line(t.x - ca * h, t.y - sa * h, t.x + ca * h, t.y + sa * h); g.globalAlpha = 1; return;
+  }
+  g.globalAlpha = 0.15; circle(t.x, t.y, sp.params.radius); g.fill(); g.globalAlpha = 1;
+  ring(t.x, t.y, sp.params.radius, sp.colour, 2);
+  if (sp.params.mode === 'directional') arrow(t.x, t.y, t.angle, 90);
+}
+
+function drawReveal(r, since) {
+  if (since > 1.6) return;
+  const a = since < 1.2 ? 1 : 1 - (since - 1.2) / 0.4;
+  g.globalAlpha = a;
+  for (const e of r.events) {
+    if (e.type !== 'cast' && e.type !== 'fizzle') continue;
+    const sp = SPELL[e.spell];
+    if (sp.effect === 'impulse') {
+      ring(e.x, e.y, sp.params.radius * Math.min(1, since * 4), sp.colour, 3);
+      if (sp.params.mode === 'directional') { g.strokeStyle = sp.colour; arrow(e.x, e.y, e.angle, 90); }
+    }
+    label(e.x, e.y - 34, `${sp.glyph} ${sp.name}${e.type === 'fizzle' ? ' (fizzled)' : ''}`, COL.p[e.by]);
+  }
+  g.globalAlpha = 1;
+}
+
+// text that stays upright when the table is rotated
+function label(x, y, text, col) {
+  const p = view.transformPoint(new DOMPoint(x, y));
+  g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.font = '650 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const w = g.measureText(text).width + 16;
+  g.fillStyle = '#070b18e6'; g.fillRect(p.x - w / 2, p.y - 13, w, 26);
+  g.strokeStyle = col; g.lineWidth = 1.5; g.strokeRect(p.x - w / 2, p.y - 13, w, 26);
+  g.fillStyle = '#e6ecff'; g.fillText(text, p.x, p.y);
+  g.restore();
+}
+
+function titleBalls() {
+  return [[T.head_spot[0], T.head_spot[1], T.ball_radius, 0], ...T.balls.map(b => [b.x, b.y, T.ball_radius, 0])];
+}
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function circle(x, y, r) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); }
+function ring(x, y, r, col, w) { g.strokeStyle = col; g.lineWidth = w; circle(x, y, r); g.stroke(); }
+function line(x1, y1, x2, y2) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+function arrow(x, y, a, len) {
+  const ex = x + Math.cos(a) * len, ey = y + Math.sin(a) * len;
+  g.lineWidth = 4; line(x, y, ex, ey);
+  line(ex, ey, ex - Math.cos(a - 0.5) * 22, ey - Math.sin(a - 0.5) * 22);
+  line(ex, ey, ex - Math.cos(a + 0.5) * 22, ey - Math.sin(a + 0.5) * 22);
+}
+function roundRect(x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, r); }
+
+// ---------------------------------------------------------------- title screen wiring
+const diffInput = $('diff');
+$('diffTicks').innerHTML = difficulties.map(d => `<span>${d.name}</span>`).join('');
+const syncDiff = () => { $('diffName').textContent = difficulties[+diffInput.value].name; };
+diffInput.max = String(difficulties.length - 1);
+diffInput.addEventListener('input', syncDiff); syncDiff();
+$('playHotseat').onclick = () => startMatch('hotseat');
+$('playCpu').onclick = () => startMatch('cpu');
+$('rematch').onclick = () => startMatch(S.mode);
+$('toTitle').onclick = () => {
+  S.phase = 'title'; S.match = null;
+  show('over', false); show('title', true);
+  $('hud').classList.add('hidden'); $('panel').classList.add('hidden');
+};
+$('openRules').onclick = () => $('rules').showModal();
+$('openAbout').onclick = () => $('about').showModal();
+document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
+
+// test hook: lets the headless browser check read the state (no gameplay effect)
+window.__magepool = S;
+
+requestAnimationFrame(draw);

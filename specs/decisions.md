@@ -5,3 +5,18 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | Date | Decision | Why | Supersedes |
 |---|---|---|---|
 | 2026-12-04 | Repo created from the hub epic; design plan in `design.md` | Do-first shortlist (Dec 2026) | |
+| 2026-12-05 | **Turn order:** shooter aims and locks → shooter picks in secret → other mage picks in secret, having seen the aim → resolve | Aim is locked before picks (§2 sequence diagram); seeing the aim gives the non-shooter something to read | |
+| 2026-12-05 | **Passing is allowed** (no cast, keep your hand) | "Both *may* cast" (§2) | |
+| 2026-12-05 | **Targeting:** ball spells follow their ball; point spells hit a fixed spot. Drag sets the angle. Defaults: Ice Wall across the shot line, Gust along it | One gesture for every spell; works by touch | |
+| 2026-12-05 | **Resolve order:** spells.json `order` (Ice Wall → Anchor → Shrink → Levitate → Gust → Fireball), shooter first on ties | Deterministic; Fireball last so it can melt a wall cast at the same moment | |
+| 2026-12-05 | **Levitate** floats over balls, walls and pockets; a ball still over a pocket when it lands drops in | Matches "levitate running out mid-plan" in the original vignette | |
+| 2026-12-05 | **Shrink** = radius ×0.5 and mass ×0.25, so a hit sends it flying | Radius alone barely changed outcomes | |
+| 2026-12-05 | **Fouls:** a potted ball counts for its owner. **Scratch:** cue ball back near the head spot, no penalty (`scratch_penalty` = 0) | Open question in §8 answered "keep 8-ball simple" | |
+| 2026-12-05 | **Shooter always swaps**, even after a pot. Both reach 4 in the same shot → shooter wins | Core loop in §1 swaps every turn | |
+| 2026-12-05 | Ball colours fixed: P1 amber, P2 lilac (no claiming on the break) | MVP simplicity | |
+| 2026-12-05 | `table_friction` 0.985 → **0.993** (per 1/120 s) plus `rolling_decel` 60 | At 0.985 a 30% shot stopped short of a pocket 250 units away | |
+| 2026-12-05 | **CPU opponent** (#8): sim-ahead search, difficulty rows in `data/difficulties.json`, runs in a Web Worker | Dan: "needs AI", difficulty slider | |
+| 2026-12-05 | **Balance run** (`npm run balance`), Hard vs Hard, 40 games: wins 19/21, spells changed what was potted on 47% of turns, cast rate when held: Gust 57%, Fireball 46%, others 15–23%. Hard beat Easy 20–0; Medium beat Easy 19–1 | Kill criterion check: spells matter; no single always-right spell, but impulse spells lead | |
+| 2026-12-05 | Gust force 520 → 400, radius 200 → 180. Re-run (30 games): Gust cast rate 55%, so **no real change** | Suspect the CPU, not the spell: it tries more Gust targets than other spells. Next: equal option counts per spell, then re-measure | |
+| 2026-12-05 | **Portrait screens turn the table 90°** so it fills a phone. Tested at 390×844 touch and 1280×720: no sideways scroll, 44px buttons, no console errors. **Desktop-only extra:** arrow keys fine-tune aim (Shift = finer), Enter locks | CLAUDE.md mobile check | |
+| 2026-12-05 | **For PeerJS (#6):** the sim is bit-identical within one browser engine, but `Math.hypot`/`cos`/`sin` aren't guaranteed identical across engines. Online play should send the host's result, not have both clients simulate | Determinism caveat found while building | |

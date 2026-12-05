@@ -1,6 +1,6 @@
 {
   "title": "Mage Pool",
-  "tag": "Spell pool · 2p",
+  "tag": "Spell pool · hotseat or vs CPU",
   "detail": "Two wizards play pool. Both secretly cast a spell every shot, mid-roll.",
   "status": "wip",
   "order": 100
