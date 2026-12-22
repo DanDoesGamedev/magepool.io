@@ -7,11 +7,13 @@ import { pickDeck, pickDraft } from './src/decks-ui.js';
 import { lessonMatch, lessonPassed } from './src/tutorial.js';
 import { Netplay } from './src/netplay.js';
 import { hostRoom, joinRoom, cleanCode, CODE_LENGTH } from './src/peer-link.js';
+import * as sound from './src/sound.js';
+import { readSettings, nameOf, after, store as storeSettings } from './src/settings.js';
 import { load as recall, save as remember } from './src/store.js';
 import { planShot, planReaction } from './src/cpu.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const FILES = ['tunables', 'spells', 'decks', 'tables', 'difficulties', 'surfaces', 'tutorial'];
+const FILES = ['tunables', 'spells', 'decks', 'tables', 'difficulties', 'surfaces', 'tutorial', 'sounds', 'settings'];
 const data = Object.fromEntries(await Promise.all(FILES.map(async f => [f, await load(f)])));
 const { tunables, spells, tables, difficulties } = data;
 const tun = tunables;
@@ -53,6 +55,35 @@ const WATCH_FIRST_SEED = 4; // first Watch after load replays a vetted opening w
 let watchedOnce = false;
 let gen = 0; // bumped on new match / back to title, so stale CPU replies and timers are dropped
 const later = (ms, fn) => { const g0 = gen; setTimeout(() => gen === g0 && fn(), ms); };
+
+// ---------------------------------------------------------------- settings and sound
+const SET = readSettings(data.settings);
+function applySettings() {
+  sound.setVolume(SET.sound);
+  document.documentElement.style.setProperty('--text', SET.text);
+}
+function change(row, value) {
+  SET[row.id] = value;
+  storeSettings(SET); applySettings();
+  sfx('pick');
+}
+applySettings();
+for (const type of ['pointerdown', 'keydown']) addEventListener(type, sound.wake, { capture: true });
+const sfx = (id, force, pitch) => sound.play(data.sounds[id], force, pitch);
+document.addEventListener('click', e => { if (e.target.closest('button')) sfx('pick'); });
+
+/** Everything heard between two moments of a shot. `slow` lowers the pitch while time is slowed. */
+function hearShot(r, from, to, slow) {
+  const now = e => e.t >= from && e.t < to;
+  if (from === 0) sfx('strike', 0.3 + 0.7 * S.shot.power);
+  for (const k of r.knocks) if (now(k) && k.v > tun.sound_min_speed) sfx(k.type, Math.min(1, k.v / tun.sound_full_speed) ** 0.7, slow);
+  for (const e of r.events) {
+    if (!now(e)) continue;
+    if (e.type === 'cast') sfx(SPELL[e.spell].sound);
+    else if (e.type === 'fizzle') sfx('fizzle');
+    else if (e.type === 'pot') { sfx('pot'); sfx(e.ballId === 0 ? 'scratch' : 'score'); }
+  }
+}
 
 // ---------------------------------------------------------------- CPU (worker, sync fallback)
 let worker = null;
@@ -218,7 +249,7 @@ function commit(cast) {
 function resolve({ match, result } = playTurn(data, S.match, S.shot, S.casts, { record: true })) {
   S.play = { result, next: match, t: 0, revealed: false };
   S.phase = 'play';
-  ui('', [btn('Skip', () => { S.play.t = result.duration; }, 'quiet')]);
+  ui('', [btn('Skip', () => { S.play.t = result.duration; S.play.skipped = true; }, 'quiet')]);
 }
 
 function finishPlay() {
@@ -350,6 +381,7 @@ function gameOver() {
   $('overWho').textContent = name(w);
   const frames = S.series ? ` Frames: ${S.series.wins[0]}–${S.series.wins[1]}.` : '';
   $('overText').textContent = `${S.match.players[0].potted}–${S.match.players[1].potted} after ${S.match.turn - 1} shots.${frames}`;
+  sfx(name(w) === 'CPU' || name(w) === 'Rival' ? 'lose' : 'win');
   show('over', true);
   $(more ? 'nextFrame' : 'rematch').focus();
 }
@@ -427,7 +459,7 @@ function layout() {
   dpr = devicePixelRatio || 1;
   canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
   const top = S.phase === 'title' ? 0 : 56;
-  const bottom = $('panel').classList.contains('hidden') ? 0 : $('panel').offsetHeight;
+  const bottom = $('panel').classList.contains('hidden') ? 0 : $('panel').getBoundingClientRect().height;
   const aw = innerWidth - 16, ah = innerHeight - top - bottom - 8;
   const portrait = ah > aw;
   const ow = T.width + RAIL * 2, oh = T.height + RAIL * 2;
@@ -498,7 +530,9 @@ function draw(now) {
 
   if (S.phase === 'play') {
     const P = S.play, r = P.result;
-    P.t += dt * playSpeed(r, P.t);
+    const from = P.t, k = playSpeed(r, P.t);
+    P.t += dt * k * SET.speed;
+    if (!P.skipped) hearShot(r, from, P.t, 0.6 + 0.4 * k);
     const f = r.frames[Math.min(r.frames.length - 1, Math.floor(P.t * tun.sim_hz / tun.record_every))];
     balls = f.b; walls = f.w; zones = f.z; rifts = f.p;
     if (P.t >= r.duration) { P.t = r.duration; finishPlay(); }
@@ -680,6 +714,16 @@ function toTitle() {
   $('hud').classList.add('hidden'); $('panel').classList.add('hidden');
 }
 $('openRules').onclick = () => $('rules').showModal();
+$('openSettings').onclick = () => {
+  $('setList').replaceChildren(...data.settings.map(row => {
+    const label = document.createElement('label'), pick = document.createElement('select');
+    pick.append(...row.options.map(o => new Option(o.name, o.value, false, o.value === SET[row.id])));
+    pick.onchange = () => change(row, row.options[pick.selectedIndex].value);
+    label.append(row.label, pick);
+    return label;
+  }));
+  $('settings').showModal();
+};
 $('openAbout').onclick = () => $('about').showModal();
 document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.closest('dialog').close(); });
 
@@ -692,4 +736,8 @@ if (invite) { $('netCode').value = invite; chooseOnline(); }
 
 requestAnimationFrame(draw);
 
-window.DDGDMenu?.setup({ playing: () => S.phase !== 'title' });
+window.DDGDMenu?.setup({
+  playing: () => S.phase !== 'title',
+  toTitle,
+  settings: data.settings.map(row => ({ label: () => `${row.label}: ${nameOf(row, SET[row.id])}`, click: () => change(row, after(row, SET[row.id])) })),
+});

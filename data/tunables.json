@@ -19,6 +19,9 @@
   "slowmo_hold": 0.35,
   "slowmo_ramp": 0.5,
 
+  "sound_full_speed": 1500,
+  "sound_min_speed": 25,
+
   "series_frames": 3,
   "deck_min": 4,
   "draft_offer": 3,

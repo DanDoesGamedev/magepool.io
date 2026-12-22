@@ -1,0 +1,8 @@
+[
+  { "id": "sound", "label": "Sound", "default": 0.6,
+    "options": [{ "value": 0, "name": "off" }, { "value": 0.3, "name": "quiet" }, { "value": 0.6, "name": "normal" }, { "value": 1, "name": "loud" }] },
+  { "id": "speed", "label": "Playback speed", "default": 1,
+    "options": [{ "value": 0.6, "name": "slow" }, { "value": 1, "name": "normal" }, { "value": 1.75, "name": "fast" }] },
+  { "id": "text", "label": "Text size", "default": 1,
+    "options": [{ "value": 1, "name": "normal" }, { "value": 1.2, "name": "large" }] }
+]

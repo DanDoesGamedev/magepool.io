@@ -1,6 +1,6 @@
 [
   {
-    "id": "ice_wall", "name": "Ice Wall", "glyph": "❄", "rarity": "common",
+    "id": "ice_wall", "name": "Ice Wall", "glyph": "❄", "rarity": "common", "sound": "raise",
     "text": "A wall of ice where you tap. Drag to turn it. Leaves the table slick.",
     "target": "point", "effect": "spawn_wall", "order": 1,
     "trigger": { "on": "delay", "delay": 0.2 },
@@ -8,7 +8,7 @@
     "colour": "#7dd3fc"
   },
   {
-    "id": "anchor", "name": "Anchor", "glyph": "⚓", "rarity": "common",
+    "id": "anchor", "name": "Anchor", "glyph": "⚓", "rarity": "common", "sound": "charm",
     "text": "Pin a ball in place. It can't move, and things bounce off it.",
     "target": "ball", "effect": "freeze", "order": 2,
     "trigger": { "on": "delay", "delay": 0.25 },
@@ -16,7 +16,7 @@
     "colour": "#94a3b8"
   },
   {
-    "id": "shrink", "name": "Shrink", "glyph": "✦", "rarity": "common",
+    "id": "shrink", "name": "Shrink", "glyph": "✦", "rarity": "common", "sound": "charm",
     "text": "Shrink a ball. It flies off when hit and slips into pockets from further out.",
     "target": "ball", "effect": "scale", "order": 3,
     "trigger": { "on": "delay", "delay": 0.1 },
@@ -24,7 +24,7 @@
     "colour": "#a3e635"
   },
   {
-    "id": "levitate", "name": "Levitate", "glyph": "☁", "rarity": "uncommon",
+    "id": "levitate", "name": "Levitate", "glyph": "☁", "rarity": "uncommon", "sound": "charm",
     "text": "Lift a ball. It glides over everything without slowing, then drops into any pocket close by.",
     "target": "ball", "effect": "lift", "order": 4,
     "trigger": { "on": "delay", "delay": 0.3 },
@@ -32,7 +32,7 @@
     "colour": "#f0abfc"
   },
   {
-    "id": "gust", "name": "Gust", "glyph": "➶", "rarity": "common",
+    "id": "gust", "name": "Gust", "glyph": "➶", "rarity": "common", "sound": "impulse",
     "text": "Wind pushes every ball near the tap. Drag to aim it.",
     "target": "point", "effect": "impulse", "order": 5,
     "trigger": { "on": "contact", "delay": 0.15 },
@@ -40,7 +40,7 @@
     "colour": "#e2e8f0"
   },
   {
-    "id": "fireball", "name": "Fireball", "glyph": "✹", "rarity": "uncommon",
+    "id": "fireball", "name": "Fireball", "glyph": "✹", "rarity": "uncommon", "sound": "blast",
     "text": "Blast balls away from the tap. Burns walls and ice, and leaves scorched felt that drags.",
     "target": "point", "effect": "impulse", "order": 6,
     "trigger": { "on": "contact", "delay": 0.1 },
@@ -48,7 +48,7 @@
     "colour": "#fb923c"
   },
   {
-    "id": "heavy_cue", "name": "Heavy Cue", "glyph": "⬢", "rarity": "uncommon",
+    "id": "heavy_cue", "name": "Heavy Cue", "glyph": "⬢", "rarity": "uncommon", "sound": "charm",
     "text": "Your cue ball weighs five times as much and ploughs through the pack.",
     "target": "cue", "effect": "scale", "order": 0, "caster": "shooter",
     "trigger": { "on": "strike" },
@@ -56,7 +56,7 @@
     "colour": "#facc15"
   },
   {
-    "id": "seeker", "name": "Seeker", "glyph": "➹", "rarity": "rare",
+    "id": "seeker", "name": "Seeker", "glyph": "➹", "rarity": "rare", "sound": "charm",
     "text": "The first ball you hit bends toward the pocket ahead of it. Any ball, so mind whose.",
     "target": "cue", "effect": "seek", "order": 0, "caster": "shooter",
     "trigger": { "on": "strike" },
@@ -64,7 +64,7 @@
     "colour": "#2dd4bf"
   },
   {
-    "id": "phase", "name": "Phase", "glyph": "◌", "rarity": "rare",
+    "id": "phase", "name": "Phase", "glyph": "◌", "rarity": "rare", "sound": "charm",
     "text": "Your cue ball passes through their balls, hits yours hard, and can't be potted.",
     "target": "cue", "effect": "phase", "order": 0, "caster": "shooter",
     "trigger": { "on": "strike" },
@@ -72,7 +72,7 @@
     "colour": "#a5b4fc"
   },
   {
-    "id": "magnet", "name": "Magnet", "glyph": "◎", "rarity": "common",
+    "id": "magnet", "name": "Magnet", "glyph": "◎", "rarity": "common", "sound": "impulse",
     "text": "Pulls every ball near the tap toward it.",
     "target": "point", "effect": "impulse", "order": 5,
     "trigger": { "on": "delay", "delay": 0.5 },
@@ -80,7 +80,7 @@
     "colour": "#f87171"
   },
   {
-    "id": "rift", "name": "Rift", "glyph": "◉", "rarity": "rare",
+    "id": "rift", "name": "Rift", "glyph": "◉", "rarity": "rare", "sound": "rift",
     "text": "Opens a seventh pocket for a moment. It swallows any ball that rolls in.",
     "target": "point", "effect": "spawn_pocket", "order": 1,
     "trigger": { "on": "contact", "delay": 0.1 },
@@ -88,7 +88,7 @@
     "colour": "#c4b5fd"
   },
   {
-    "id": "bumper", "name": "Bumper", "glyph": "▰", "rarity": "uncommon",
+    "id": "bumper", "name": "Bumper", "glyph": "▰", "rarity": "uncommon", "sound": "raise",
     "text": "A springy wall. Balls leave it faster than they came. Drag to turn it.",
     "target": "point", "effect": "spawn_wall", "order": 1,
     "trigger": { "on": "contact", "delay": 0 },
@@ -96,7 +96,7 @@
     "colour": "#f472b6"
   },
   {
-    "id": "quagmire", "name": "Quagmire", "glyph": "≋", "rarity": "common",
+    "id": "quagmire", "name": "Quagmire", "glyph": "≋", "rarity": "common", "sound": "charm",
     "text": "The felt turns to mud where you tap. Balls bog down in it.",
     "target": "point", "effect": "surface", "order": 1,
     "trigger": { "on": "delay", "delay": 0.1 },
@@ -104,7 +104,7 @@
     "colour": "#d6a35c"
   },
   {
-    "id": "beckon", "name": "Beckon", "glyph": "»", "rarity": "uncommon",
+    "id": "beckon", "name": "Beckon", "glyph": "»", "rarity": "uncommon", "sound": "charm",
     "text": "Balls near the tap roll toward their closest pocket. Everyone's, so mind whose.",
     "target": "point", "effect": "impulse", "order": 5,
     "trigger": { "on": "contact", "delay": 0.2 },
@@ -112,7 +112,7 @@
     "colour": "#fde047"
   },
   {
-    "id": "counterspell", "name": "Counterspell", "glyph": "∅", "rarity": "rare",
+    "id": "counterspell", "name": "Counterspell", "glyph": "∅", "rarity": "rare", "sound": "counter",
     "text": "Cancels the other mage's spell. Too slow to stop a shot enchantment.",
     "target": "none", "effect": "counter", "order": 0,
     "trigger": { "on": "delay", "delay": 0.05 },
