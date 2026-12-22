@@ -4,7 +4,7 @@
 
 | Status | Size | Players | Stack | Based on |
 |---|---|---|---|---|
-| Active | weekend | 2p hotseat (hidden pick) or vs CPU, then PeerJS | Vanilla JS + canvas, circle physics only | Pool/8-ball + simultaneous card play (Sushi Go, Diplomacy) |
+| Live | weekend | 2p hotseat (hidden pick), online (PeerJS) or vs CPU | Vanilla JS + canvas, circle physics only | Pool/8-ball + simultaneous card play (Sushi Go, Diplomacy) |
 
 **Kill if:** one spell is always the right answer, or the shot is decided before spells matter.
 
@@ -160,21 +160,21 @@ Art: **2D stereotypical wizards** as simple silhouettes either side of the table
 
 ## 5. MVP (first build)
 
-- [ ] Pool physics: 8 balls (4 each), 6 pockets, circle collisions
-- [ ] Hand of 3 from a 6-card deck
-- [ ] Hotseat hidden picks; spells trigger together on a timer
-- [ ] First to pot 4 wins
+- [x] Pool physics: 8 balls (4 each), 6 pockets, circle collisions
+- [x] Hand of 3 from a 6-card deck
+- [x] Hotseat hidden picks; spells trigger together on a timer
+- [x] First to pot 4 wins
 
 ## 6. Roadmap
 
 | Issue | Status |
 |---|---|
-| MVP | Active |
-| About box crediting /u/Ninwa | Active |
-| CPU opponent with difficulty slider (#8) | Active |
+| MVP | Done |
+| About box crediting /u/Ninwa | Done |
+| CPU opponent with difficulty slider (#8) | Done |
 | Spell table to 15 cards (#4) | Done |
 | Table surfaces left by spells (#5) | Done |
-| PeerJS with hidden picks | Pending |
+| PeerJS with hidden picks (#6) | Done |
 | Deckbuilding between frames (#7) | Done (optional best of 3) |
 
 ## 7. Inspiration
@@ -190,7 +190,7 @@ Art: **2D stereotypical wizards** as simple silhouettes either side of the table
 
 - [x] Can the non-shooter's spell *help* them (e.g. pot their own ball)? → yes; any spell can affect any ball
 - [x] Fouls (potting the opponent's ball) → keep 8-ball simple: it counts for them
-- [ ] Is "both mages out of magic → time resumes" a mana bar? → Later, if spells feel too cheap
+- [x] Is "both mages out of magic → time resumes" a mana bar? → Later, if spells feel too cheap
 
 ---
 
