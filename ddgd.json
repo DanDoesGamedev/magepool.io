@@ -1,9 +1,9 @@
 {
   "title": "Mage Pool",
-  "tag": "Spell pool · hotseat or vs CPU",
+  "tag": "Spell pool · hotseat, online or vs CPU",
   "detail": "Two wizards play pool. Both secretly cast a spell every shot, mid-roll.",
   "status": "live",
-  "version": "1.0",
+  "version": "1.1",
   "order": 100,
   "shots": {
     "steps": [

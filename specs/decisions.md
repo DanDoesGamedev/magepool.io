@@ -53,3 +53,5 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | **Settings** (sound, playback speed, text size) are rows in `data/settings.json`, saved on the device, shown on the title and in the standard pause menu | One list, two places | |
 | 2026-12-22 | **Player 2's balls are striped**, Player 1's are solid | The sides no longer rely on colour alone | |
 | 2026-12-22 | **Effects setting** (full or calm). Calm turns off sparks, trails and the table's glide, and is the default when the device asks for less motion | Accessibility | |
+| 2026-12-22 | **Version 1.1.** Issues #4, #5, #6, #7, #9 and #10, plus tutorial, balance tests, sound, settings and graphics | Dan asked for x.1 | |
+| 2026-12-22 | `CLAUDE.md`, the manifest check and `deploy.yml` match the DDGD.io template again. No art modules: the table is drawn in code, so there are no image assets to manage | Template check | |
