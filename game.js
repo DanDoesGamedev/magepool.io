@@ -4,13 +4,14 @@ import { makeCtx, aimGuide, ballAt, triggerOf, FLAGS } from './src/sim.js';
 import { newMatch, playTurn, canCast } from './src/rules.js';
 import { newSeries, startFrame, endFrame, seriesWinner, canRemove, draft, cpuDraft } from './src/draft.js';
 import { pickDeck, pickDraft } from './src/decks-ui.js';
+import { lessonMatch, lessonPassed } from './src/tutorial.js';
 import { Netplay } from './src/netplay.js';
 import { hostRoom, joinRoom, cleanCode, CODE_LENGTH } from './src/peer-link.js';
 import { load as recall, save as remember } from './src/store.js';
 import { planShot, planReaction } from './src/cpu.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const FILES = ['tunables', 'spells', 'decks', 'tables', 'difficulties', 'surfaces'];
+const FILES = ['tunables', 'spells', 'decks', 'tables', 'difficulties', 'surfaces', 'tutorial'];
 const data = Object.fromEntries(await Promise.all(FILES.map(async f => [f, await load(f)])));
 const { tunables, spells, tables, difficulties } = data;
 const tun = tunables;
@@ -39,11 +40,12 @@ const S = {
   spell: null,         // spell id being targeted
   target: null,        // {x, y, angle, ballId}
   drag: null,          // pointer drag in world units
+  lesson: 0,           // tutorial: which row of data/tutorial.json
   net: null,           // online: Netplay, whose `me` is this browser's player
   play: null,          // playback {result, next, t}
   lastResult: null,
 };
-const name = i => (S.mode === 'online' ? (i === S.net.me ? 'You' : 'Rival') : S.mode === 'cpu' ? (i === 0 ? 'You' : 'CPU') : S.mode === 'watch' ? `CPU ${i + 1}` : `P${i + 1}`);
+const name = i => (S.mode === 'online' ? (i === S.net.me ? 'You' : 'Rival') : S.mode === 'tutorial' ? (i === 0 ? 'You' : 'Rival') : S.mode === 'cpu' ? (i === 0 ? 'You' : 'CPU') : S.mode === 'watch' ? `CPU ${i + 1}` : `P${i + 1}`);
 const isCpu = i => S.mode === 'watch' || (S.mode === 'cpu' && i === 1);
 const WATCH_DIFF = 'medium';
 const WATCH_FIRST_DECKS = ['storm', 'ember'];
@@ -97,8 +99,34 @@ function openTable(match) {
   beginTurn();
 }
 
+// ---------------------------------------------------------------- tutorial
+function startLesson(i) {
+  gen++;
+  S.mode = 'tutorial'; S.lesson = i; S.series = null; S.decks = null;
+  openTable(lessonMatch(data, data.tutorial[i]));
+}
+function endLesson(result) {
+  const l = data.tutorial[S.lesson], last = S.lesson === data.tutorial.length - 1;
+  S.phase = 'result';
+  if (!lessonPassed(l, result)) {
+    return ui(`Not this time. ${l.retry}`, [btn('Try again', () => startLesson(S.lesson), 'go'), btn('Skip lesson', nextLesson, 'quiet')]);
+  }
+  if (!last) return ui('<b>Done.</b>', [btn('Next lesson', nextLesson, 'go')]);
+  remember('tutorial_done', true);
+  ui('<b>Done.</b> That\'s everything. First to pot 4 wins.', [btn('Duel the CPU', () => { toTitle(); chooseDecks('cpu'); }, 'go'), btn('Title', toTitle, 'quiet')]);
+}
+function nextLesson() {
+  if (S.lesson < data.tutorial.length - 1) return startLesson(S.lesson + 1);
+  remember('tutorial_done', true);
+  toTitle();
+}
+
 function beginTurn() {
   S.shot = null; S.casts = [null, null]; S.spell = null; S.target = null; S.play = null;
+  if (S.mode === 'tutorial') {
+    const { foe } = data.tutorial[S.lesson];
+    if (foe) { S.shot = { ...foe.shot }; S.casts[1] = foe.cast; S.queue = []; return pick(0); }
+  }
   const s = S.match.shooter;
   if (S.mode === 'online' && s !== S.net.me) return pick(S.net.me); // both choose at the same time
   if (isCpu(s)) {
@@ -123,13 +151,15 @@ function beginTurn() {
 function aimUi() {
   const s = S.match.shooter;
   const pw = S.shot ? ` · power <b>${Math.round(S.shot.power * 100)}%</b>` : '';
-  ui(`<b>${name(s)}</b> shoot. Drag back from anywhere, like a slingshot. Tap to point.${pw}`,
+  const how = S.mode === 'tutorial' ? '' : ' Drag back from anywhere, like a slingshot. Tap to point.';
+  ui(`<b>${name(s)}</b> shoot.${how}${pw}`,
     [btn('Lock shot', lockShot, 'go', !S.shot)]);
 }
 
 function lockShot() {
   if (!S.shot) return;
   const s = S.match.shooter;
+  if (S.mode === 'tutorial') { S.queue = []; return S.match.players[0].hand.length ? pick(0) : resolve(); }
   S.queue = [1 - s];
   pick(s); // still the shooter's screen: no handover until both choices are made
 }
@@ -195,6 +225,7 @@ function finishPlay() {
   const { result, next } = S.play;
   S.match = next;
   S.lastResult = result;
+  if (S.mode === 'tutorial') return endLesson(result);
   const bits = [];
   const fizzled = by => result.events.some(e => e.type === 'fizzle' && e.by === by);
   const countered = by => result.events.some(e => e.type === 'countered' && e.by === by);
@@ -351,6 +382,9 @@ function when(sp) {
 function btn(label, fn, kind = '', disabled = false) { return { label, fn, kind, disabled }; }
 function ui(prompt, actions = [], hand = null, selected = null) {
   if (S.mode === 'watch') actions = [...actions, btn('Stop watching', toTitle, 'quiet')];
+  const lesson = S.mode === 'tutorial' && S.phase !== 'result' && S.phase !== 'play' ? data.tutorial[S.lesson] : null;
+  $('coach').classList.toggle('hidden', !lesson);
+  if (lesson) $('coach').innerHTML = `<b>${lesson.title}</b> ${lesson.text}`;
   $('prompt').innerHTML = prompt;
   const handEl = $('hand');
   handEl.replaceChildren(...(hand || []).map(id => {
@@ -383,7 +417,7 @@ function hud() {
       : `<span class="pips">${pips}</span><span class="name">${name(i)}</span>${HAT}`;
   });
   const frame = S.series ? `Frame ${S.series.frame} (${S.series.wins.join('–')}) · ` : '';
-  $('status').textContent = frame + (S.mode === 'cpu' ? `${S.diff.name} · ${S.decks[1].name}` : S.mode === 'online' ? `Online · shot ${S.match.turn}` : S.mode === 'watch' ? `Watching · ${S.diff.name}` : `Shot ${S.match.turn}`);
+  $('status').textContent = frame + (S.mode === 'cpu' ? `${S.diff.name} · ${S.decks[1].name}` : S.mode === 'tutorial' ? `Lesson ${S.lesson + 1} of ${data.tutorial.length}` : S.mode === 'online' ? `Online · shot ${S.match.turn}` : S.mode === 'watch' ? `Watching · ${S.diff.name}` : `Shot ${S.match.turn}`);
 }
 
 // ---------------------------------------------------------------- view transform
@@ -634,8 +668,12 @@ $('rematch').onclick = () => {
 };
 $('watch').onclick = () => startMatch('watch', watchedOnce ? [randomDeck(), randomDeck()] : WATCH_FIRST_DECKS.map(d => ({ name: d, deck: d })));
 $('toTitle').onclick = toTitle;
+$('learnGo').onclick = $('openTutorial').onclick = () => startLesson(0);
+function syncLearn() { $('learn').classList.toggle('hidden', !!recall('tutorial_done', false)); }
+syncLearn();
 function toTitle() {
   gen++;
+  syncLearn();
   S.net?.leave(); S.net = null; closeRoom();
   S.phase = 'title'; S.match = null; S.mode = null;
   ['over', 'draft', 'cover', 'online'].forEach(id => show(id, false)); show('title', true);

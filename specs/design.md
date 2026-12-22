@@ -63,6 +63,9 @@ sequenceDiagram
 
 - **Table surfaces** stay after some spells (`surface: { kind, radius, turns? }`) for `surface_turns` shots, then fade. Ice Wall leaves **slick** ice (balls roll on); Fireball leaves **scorched** felt (balls drag) and burns off slick ice.
 
+### Tutorial (`data/tutorial.json`, `src/tutorial.js`)
+Four one-shot lessons: aim, cast, enchant, defend. A lesson is a row: ball positions, a hand, a goal, a hint, and a known solution that a test plays.
+
 ### Best of 3 (optional)
 - First to 2 frames. Decks carry over (`src/draft.js`).
 - Between frames both mages see one shared offer of 3 spells, weighted by `rarity`. **The loser chooses first**, then the winner from what's left: take one, remove one of yours (minimum 4 cards), or keep the deck.
