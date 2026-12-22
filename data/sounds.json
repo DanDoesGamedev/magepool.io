@@ -1,0 +1,19 @@
+{
+  "strike":  [{ "wave": "noise", "freq": 1800, "to": 500, "dur": 0.05, "gain": 0.5 }, { "wave": "triangle", "freq": 320, "to": 140, "dur": 0.07, "gain": 0.4 }],
+  "ball":    [{ "wave": "sine", "freq": 2300, "to": 1700, "dur": 0.035, "gain": 0.5 }, { "wave": "noise", "freq": 4200, "to": 3000, "dur": 0.015, "gain": 0.35 }],
+  "cushion": [{ "wave": "sine", "freq": 170, "to": 90, "dur": 0.09, "gain": 0.45 }, { "wave": "noise", "freq": 500, "to": 200, "dur": 0.05, "gain": 0.2 }],
+  "wall":    [{ "wave": "triangle", "freq": 1250, "to": 700, "dur": 0.09, "gain": 0.35 }],
+  "pot":     [{ "wave": "sine", "freq": 150, "to": 60, "dur": 0.2, "gain": 0.6 }, { "wave": "noise", "freq": 700, "to": 150, "dur": 0.18, "gain": 0.35 }],
+  "score":   [{ "wave": "triangle", "freq": 659, "to": 659, "dur": 0.16, "gain": 0.3, "at": 0.12 }, { "wave": "triangle", "freq": 988, "to": 988, "dur": 0.28, "gain": 0.3, "at": 0.22 }],
+  "scratch": [{ "wave": "triangle", "freq": 330, "to": 165, "dur": 0.35, "gain": 0.3, "at": 0.1 }],
+  "impulse": [{ "wave": "noise", "freq": 300, "to": 2600, "dur": 0.35, "gain": 1 }],
+  "blast":   [{ "wave": "noise", "freq": 1600, "to": 90, "dur": 0.5, "gain": 0.8 }, { "wave": "sine", "freq": 110, "to": 40, "dur": 0.4, "gain": 0.6 }],
+  "raise":   [{ "wave": "triangle", "freq": 500, "to": 1400, "dur": 0.22, "gain": 0.3 }, { "wave": "noise", "freq": 5000, "to": 2500, "dur": 0.2, "gain": 0.2 }],
+  "charm":   [{ "wave": "sine", "freq": 520, "to": 1040, "dur": 0.3, "gain": 0.35 }, { "wave": "sine", "freq": 784, "to": 1568, "dur": 0.3, "gain": 0.2, "at": 0.07 }],
+  "rift":    [{ "wave": "sawtooth", "freq": 60, "to": 240, "dur": 0.5, "gain": 0.25 }, { "wave": "sine", "freq": 900, "to": 180, "dur": 0.5, "gain": 0.3 }],
+  "counter": [{ "wave": "square", "freq": 880, "to": 220, "dur": 0.2, "gain": 0.2 }],
+  "fizzle":  [{ "wave": "noise", "freq": 2400, "to": 300, "dur": 0.25, "gain": 0.45 }],
+  "pick":    [{ "wave": "sine", "freq": 620, "to": 760, "dur": 0.06, "gain": 0.2 }],
+  "win":     [{ "wave": "triangle", "freq": 523, "to": 523, "dur": 0.2, "gain": 0.3 }, { "wave": "triangle", "freq": 659, "to": 659, "dur": 0.2, "gain": 0.3, "at": 0.14 }, { "wave": "triangle", "freq": 784, "to": 784, "dur": 0.2, "gain": 0.3, "at": 0.28 }, { "wave": "triangle", "freq": 1047, "to": 1047, "dur": 0.5, "gain": 0.3, "at": 0.42 }],
+  "lose":    [{ "wave": "triangle", "freq": 392, "to": 392, "dur": 0.25, "gain": 0.3 }, { "wave": "triangle", "freq": 311, "to": 294, "dur": 0.5, "gain": 0.3, "at": 0.2 }]
+}

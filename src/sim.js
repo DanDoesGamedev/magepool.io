@@ -72,6 +72,7 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
   const events = [];
   const potted = [];
   const frames = opts.record ? [] : null;
+  const knocks = opts.record ? [] : null; // what hit what and how fast, for sound and sparks
   const order = (casts || [])
     .map((c, i) => (c ? { c, i, s: spells[c.spell] } : null))
     .filter(Boolean)
@@ -159,10 +160,12 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
     // 5. Cushions.
     for (const b of balls) {
       if (b.potted || (!all && b.vx === 0 && b.vy === 0)) continue;
+      const vx0 = b.vx, vy0 = b.vy;
       if (b.x < b.r) { b.x = b.r; if (b.vx < 0) b.vx = -b.vx * tun.cushion_bounce; }
       if (b.x > table.width - b.r) { b.x = table.width - b.r; if (b.vx > 0) b.vx = -b.vx * tun.cushion_bounce; }
       if (b.y < b.r) { b.y = b.r; if (b.vy < 0) b.vy = -b.vy * tun.cushion_bounce; }
       if (b.y > table.height - b.r) { b.y = table.height - b.r; if (b.vy > 0) b.vy = -b.vy * tun.cushion_bounce; }
+      if (knocks && (vx0 !== b.vx || vy0 !== b.vy)) knocks.push({ t, type: 'cushion', x: b.x, y: b.y, v: Math.max(vx0 !== b.vx ? Math.abs(vx0) : 0, vy0 !== b.vy ? Math.abs(vy0) : 0) });
     }
 
     // 6. Ice walls (lifted balls float over them).
@@ -177,7 +180,10 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
         const n = Math.sqrt(nx * nx + ny * ny); nx /= n; ny /= n;
         b.x = cx + nx * lim; b.y = cy + ny * lim;
         const vn = b.vx * nx + b.vy * ny;
-        if (vn < 0) { b.vx -= (1 + w.bounce) * vn * nx; b.vy -= (1 + w.bounce) * vn * ny; }
+        if (vn < 0) {
+          b.vx -= (1 + w.bounce) * vn * nx; b.vy -= (1 + w.bounce) * vn * ny;
+          if (knocks) knocks.push({ t, type: 'wall', x: cx, y: cy, v: -vn });
+        }
       }
     }
 
@@ -208,6 +214,7 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
         b.x += nx * overlap * ib / (ia + ib); b.y += ny * overlap * ib / (ia + ib);
         const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
         if (vn >= 0) continue;
+        if (knocks) knocks.push({ t, type: 'ball', x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, v: -vn });
         const jmp = -(1 + tun.ball_bounce) * vn / (ia + ib);
         a.vx -= jmp * ia * nx; a.vy -= jmp * ia * ny;
         b.vx += jmp * ib * nx; b.vy += jmp * ib * ny;
@@ -240,7 +247,7 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
 
   return {
     balls: balls.map(b => ({ id: b.id, owner: b.owner, x: b.x, y: b.y, r: R, potted: b.potted })),
-    potted, events, frames, snaps, zones, contactT, duration: t,
+    potted, events, frames, knocks, snaps, zones, contactT, duration: t,
   };
 }
 
