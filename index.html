@@ -73,6 +73,10 @@
     .mode h2 span { color: var(--c); font-size: 22px; }
     .mode p { margin: 0; color: var(--muted); }
     .mode .btn { align-self: flex-start; }
+    .format { border: 0; padding: 0; margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 0 22px; align-items: center; color: var(--muted); }
+    .format legend { float: left; margin-right: 18px; padding: 0; color: var(--ink); font-weight: 650; }
+    .format label { display: flex; gap: 8px; align-items: center; min-height: 44px; cursor: pointer; }
+    .format b { color: var(--ink); } .format input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
     .slider { display: grid; gap: 4px; }
     .slider input { width: 100%; accent-color: var(--p2); height: 32px; }
     .slider .ticks { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
@@ -98,6 +102,7 @@
     .pickable .n { font-weight: 700; } .pickable .w { color: var(--muted); font-size: 12px; }
     .pickable .t { display: block; color: var(--muted); font-size: 13px; }
     .pickable:disabled { opacity: .4; cursor: default; }
+    .sub { font-size: 15px; margin: 18px 0 8px; font-weight: 650; }
     .foot { position: sticky; bottom: -24px; margin: 14px -20px -24px; padding: 12px 20px calc(16px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line);
       display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .foot .grow { flex: 1; font-weight: 650; }
@@ -129,6 +134,11 @@
     <div class="wrap">
       <h1>Mage <span class="p">Pool</span></h1>
       <p class="lede">Two wizards play pool. Every shot, both of you secretly pick a spell, and both go off mid-roll. First to pot 4 of your balls wins.</p>
+      <fieldset class="format">
+        <legend>Match</legend>
+        <label><input type="radio" name="format" value="single" checked> <span><b>One frame</b></span></label>
+        <label><input type="radio" name="format" value="series"> <span><b>Best of 3</b>, change your deck between frames</span></label>
+      </fieldset>
       <div class="modes">
         <div class="mode" style="--c: var(--p1)">
           <h2><span>⇄</span> Hotseat</h2>
@@ -179,6 +189,21 @@
     </div>
   </section>
 
+  <section class="layer" id="draft">
+    <div class="wrap">
+      <h2 class="big"><span id="draftWho"></span>, change your deck</h2>
+      <p class="lede" id="draftText"></p>
+      <h3 class="sub">Take one</h3>
+      <div class="decks" id="draftOffer"></div>
+      <h3 class="sub">Or remove one, to draw the rest more often</h3>
+      <div class="decks" id="draftDeck"></div>
+      <div class="foot">
+        <span class="grow" id="draftSay" aria-live="polite"></span>
+        <button class="btn go" id="draftGo"></button>
+      </div>
+    </div>
+  </section>
+
   <section class="layer" id="cover">
     <div class="center">
       <h2>Pass to <span class="who" id="coverWho"></span></h2>
@@ -189,9 +214,10 @@
 
   <section class="layer" id="over">
     <div class="center">
-      <h2><span class="who" id="overWho"></span> wins</h2>
+      <h2><span class="who" id="overWho"></span> <span id="overVerb">wins</span></h2>
       <p id="overText"></p>
       <div class="row">
+        <button class="btn go" id="nextFrame">Next frame</button>
         <button class="btn go" id="rematch">Rematch</button>
         <button class="btn quiet" id="toTitle">Title</button>
       </div>

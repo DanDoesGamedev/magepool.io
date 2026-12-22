@@ -19,6 +19,10 @@
   "slowmo_hold": 0.35,
   "slowmo_ramp": 0.5,
 
+  "series_frames": 3,
+  "deck_min": 4,
+  "draft_offer": 3,
+  "draft_weights": { "common": 5, "uncommon": 3, "rare": 1 },
   "surface_turns": 3,
   "deck_size": 6,
   "hand_size": 3,

@@ -63,6 +63,11 @@ sequenceDiagram
 
 - **Table surfaces** stay after some spells (`surface: { kind, radius, turns? }`) for `surface_turns` shots, then fade. Ice Wall leaves **slick** ice (balls roll on); Fireball leaves **scorched** felt (balls drag) and burns off slick ice.
 
+### Best of 3 (optional)
+- First to 2 frames. Decks carry over (`src/draft.js`).
+- Between frames both mages see one shared offer of 3 spells, weighted by `rarity`. **The loser chooses first**, then the winner from what's left: take one, remove one of yours (minimum 4 cards), or keep the deck.
+- The loser breaks the next frame.
+
 ### Hotseat hidden pick
 - Screen blanks → A aims and picks → "Pass to B" → B picks, aim hidden → resolve. One handover per turn.
 
@@ -70,7 +75,7 @@ sequenceDiagram
 
 | File | One row is | Key fields |
 |---|---|---|
-| `data/spells.json` | a spell card | `id`, `name`, `target` (ball/point/cue), `effect`, `params`, `duration`, `trigger`, `caster`, `surface` |
+| `data/spells.json` | a spell card | `id`, `name`, `target` (ball/point/cue), `effect`, `params`, `duration`, `trigger`, `caster`, `surface`, `rarity` |
 | `data/surfaces.json` | a kind of table surface | `id`, `drag` (1 = normal felt), `colour` |
 | `data/decks.json` | a themed deck | `id`, `name`, `text`, `colour`, `spells[]` |
 | `data/tables.json` | a table layout | `id`, `pockets[]`, `balls[]`, `head_spot` |
@@ -161,7 +166,7 @@ Art: **2D stereotypical wizards** as simple silhouettes either side of the table
 | Spell table to 15 cards (#4) | Done |
 | Table surfaces left by spells (#5) | Done |
 | PeerJS with hidden picks | Pending |
-| Deckbuilding between frames | Not planned |
+| Deckbuilding between frames (#7) | Done (optional best of 3) |
 
 ## 7. Inspiration
 
