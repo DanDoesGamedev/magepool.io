@@ -51,3 +51,5 @@ Newest at the bottom. Never edit an old entry; add a new one that supersedes it.
 | 2026-12-22 | **Tutorial: four playable lessons as data rows**, offered on the title until finished or skipped, then kept as a small button. It never starts by itself | Learning by doing beats the rules dialog; the hub's screenshot steps still work | |
 | 2026-12-22 | **Sound is made in the browser** from rows in `data/sounds.json`: no audio files. Knocks get louder with speed and lower in slow motion. Each spell names its sound | Nothing to download or license; new spells need only a row | |
 | 2026-12-22 | **Settings** (sound, playback speed, text size) are rows in `data/settings.json`, saved on the device, shown on the title and in the standard pause menu | One list, two places | |
+| 2026-12-22 | **Player 2's balls are striped**, Player 1's are solid | The sides no longer rely on colour alone | |
+| 2026-12-22 | **Effects setting** (full or calm). Calm turns off sparks, trails and the table's glide, and is the default when the device asks for less motion | Accessibility | |

@@ -7,6 +7,7 @@ import { pickDeck, pickDraft } from './src/decks-ui.js';
 import { lessonMatch, lessonPassed } from './src/tutorial.js';
 import { Netplay } from './src/netplay.js';
 import { hostRoom, joinRoom, cleanCode, CODE_LENGTH } from './src/peer-link.js';
+import * as fx from './src/fx.js';
 import * as sound from './src/sound.js';
 import { readSettings, nameOf, after, store as storeSettings } from './src/settings.js';
 import { load as recall, save as remember } from './src/store.js';
@@ -20,7 +21,7 @@ const tun = tunables;
 const { table: T } = makeCtx(data, 'classic');
 const SURFACE = Object.fromEntries(data.surfaces.map(s => [s.id, s]));
 const SPELL = Object.fromEntries(spells.map(s => [s.id, s]));
-const COL = { p: ['#f59e0b', '#c084fc'], cue: '#f4f1e8', felt: '#0d4632', feltEdge: '#0a3726', rail: '#3a2417', railEdge: '#24160d', pocket: '#020409' };
+const COL = { p: ['#f59e0b', '#c084fc'], cue: '#f4f1e8', felt: '#0d4632', feltEdge: '#0a3726', rail: '#3a2417', railEdge: '#24160d', pocket: '#020409', feltLit: '#13603f', pocketRim: '#5a3d26', sight: '#c9a877' };
 const RAIL = 30;
 const NO_AIM = new Set(['cue', 'none']); // spells with nothing to point at
 
@@ -57,7 +58,7 @@ let gen = 0; // bumped on new match / back to title, so stale CPU replies and ti
 const later = (ms, fn) => { const g0 = gen; setTimeout(() => gen === g0 && fn(), ms); };
 
 // ---------------------------------------------------------------- settings and sound
-const SET = readSettings(data.settings);
+const SET = readSettings(data.settings, undefined, matchMedia('(prefers-reduced-motion: reduce)').matches);
 function applySettings() {
   sound.setVolume(SET.sound);
   document.documentElement.style.setProperty('--text', SET.text);
@@ -82,6 +83,18 @@ function hearShot(r, from, to, slow) {
     if (e.type === 'cast') sfx(SPELL[e.spell].sound);
     else if (e.type === 'fizzle') sfx('fizzle');
     else if (e.type === 'pot') { sfx('pot'); sfx(e.ballId === 0 ? 'scratch' : 'score'); }
+  }
+}
+
+/** Sparks and rings for the same moments. */
+function seeShot(r, from, to) {
+  const now = e => e.t >= from && e.t < to;
+  for (const k of r.knocks) if (now(k) && k.v > tun.spark_min_speed) fx.burst(k.x, k.y, Math.min(10, Math.round(k.v / 200)), '#ffffff', k.v * 0.25, 0.3);
+  for (const e of r.events) {
+    if (!now(e)) continue;
+    if (e.type === 'pot') { const c = e.owner < 0 ? COL.cue : COL.p[e.owner]; fx.burst(e.x, e.y, 16, c, 220); fx.pulse(e.x, e.y, 60, c); }
+    else if (e.type === 'cast' && SPELL[e.spell].target !== 'none') { const c = SPELL[e.spell].colour; fx.burst(e.x, e.y, 18, c, 260, 0.6); fx.pulse(e.x, e.y, 55, c); }
+    else if (e.type === 'melt') fx.burst(e.x, e.y, 20, SPELL.ice_wall.colour, 200, 0.6);
   }
 }
 
@@ -249,6 +262,7 @@ function commit(cast) {
 function resolve({ match, result } = playTurn(data, S.match, S.shot, S.casts, { record: true })) {
   S.play = { result, next: match, t: 0, revealed: false };
   S.phase = 'play';
+  fx.clear();
   ui('', [btn('Skip', () => { S.play.t = result.duration; S.play.skipped = true; }, 'quiet')]);
 }
 
@@ -380,7 +394,7 @@ function gameOver() {
   $('over').style.setProperty('--c', COL.p[w]);
   $('overWho').textContent = name(w);
   const frames = S.series ? ` Frames: ${S.series.wins[0]}–${S.series.wins[1]}.` : '';
-  $('overText').textContent = `${S.match.players[0].potted}–${S.match.players[1].potted} after ${S.match.turn - 1} shots.${frames}`;
+  $('overText').textContent = `${S.match.players[0].potted}–${S.match.players[1].potted} after ${S.match.turn - 1} shot${S.match.turn === 2 ? '' : 's'}.${frames}`;
   sfx(name(w) === 'CPU' || name(w) === 'Rival' ? 'lose' : 'win');
   show('over', true);
   $(more ? 'nextFrame' : 'rematch').focus();
@@ -454,8 +468,8 @@ function hud() {
 
 // ---------------------------------------------------------------- view transform
 // Landscape screens show the table as is; portrait screens turn it 90° so it fills the phone.
-let view = new DOMMatrix(), inv = new DOMMatrix(), dpr = 1;
-function layout() {
+let view = new DOMMatrix(), inv = new DOMMatrix(), dpr = 1, eased = null;
+function layout(dt) {
   dpr = devicePixelRatio || 1;
   canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
   const top = S.phase === 'title' ? 0 : 56;
@@ -464,7 +478,12 @@ function layout() {
   const portrait = ah > aw;
   const ow = T.width + RAIL * 2, oh = T.height + RAIL * 2;
   const s = portrait ? Math.min(aw / oh, ah / ow) : Math.min(aw / ow, ah / oh);
-  view = new DOMMatrix().translate(innerWidth / 2, top + 4 + ah / 2).rotate(portrait ? 90 : 0).scale(s).translate(-T.width / 2, -T.height / 2);
+  // The panel changes height between steps, so glide to the new size instead of jumping.
+  const y = top + 4 + ah / 2, key = `${innerWidth} ${innerHeight} ${portrait} ${S.phase === 'title'}`;
+  if (!eased || eased.key !== key || SET.effects === 'calm') eased = { key, y, s };
+  const k = 1 - Math.exp(-tun.view_ease * dt);
+  eased.y += (y - eased.y) * k; eased.s += (s - eased.s) * k;
+  view = new DOMMatrix().translate(innerWidth / 2, eased.y).rotate(portrait ? 90 : 0).scale(eased.s).translate(-T.width / 2, -T.height / 2);
   inv = view.inverse();
 }
 const toWorld = e => { const p = inv.transformPoint(new DOMPoint(e.clientX, e.clientY)); return { x: p.x, y: p.y }; };
@@ -519,13 +538,14 @@ addEventListener('keydown', e => {
 // ---------------------------------------------------------------- drawing
 function draw(now) {
   const dt = Math.min(0.05, (now - (draw.last || now)) / 1000); draw.last = now;
-  layout();
+  layout(dt);
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.fillStyle = tun.background; g.fillRect(0, 0, canvas.width, canvas.height);
   g.setTransform(new DOMMatrix().scale(dpr).multiply(view));
 
   drawTable();
   let balls = S.match ? S.match.balls.map(b => [b.x, b.y, b.r, b.potted ? FLAGS.POTTED : 0]) : titleBalls();
+  let trails = null, strike = null;
   let walls = [], rifts = [], zones = S.match ? S.match.zones : [];
 
   if (S.phase === 'play') {
@@ -533,7 +553,14 @@ function draw(now) {
     const from = P.t, k = playSpeed(r, P.t);
     P.t += dt * k * SET.speed;
     if (!P.skipped) hearShot(r, from, P.t, 0.6 + 0.4 * k);
-    const f = r.frames[Math.min(r.frames.length - 1, Math.floor(P.t * tun.sim_hz / tun.record_every))];
+    const at = Math.min(r.frames.length - 1, Math.floor(P.t * tun.sim_hz / tun.record_every));
+    const f = r.frames[at];
+    if (SET.effects === 'full') {
+      if (!P.skipped) seeShot(r, from, P.t);
+      trails = r.frames.slice(Math.max(0, at - tun.trail_frames), at);
+      fx.step(dt * k);
+    }
+    if (P.t < 0.12) strike = P.t / 0.12;
     balls = f.b; walls = f.w; zones = f.z; rifts = f.p;
     if (P.t >= r.duration) { P.t = r.duration; finishPlay(); }
   }
@@ -546,7 +573,11 @@ function draw(now) {
     g.lineWidth = tun.wall_thickness; g.globalAlpha = 1; line(w[0], w[1], w[2], w[3]);
   }
   if (S.match && showAim()) drawAim();
+  if (strike !== null) drawStick(S.match.balls[0], S.shot.angle, (20 + S.shot.power * 120) * (1 - strike));
+  if (trails) drawTrails(trails, balls);
+  balls.forEach(b => drawShadow(b));
   balls.forEach((b, i) => drawBall(i, b));
+  if (S.phase === 'play') fx.draw(g);
   if (S.phase === 'play') drawReveal(S.play.result, S.play.t);
   if (S.phase === 'target' && S.target) drawTarget(SPELL[S.spell], S.target);
 
@@ -568,13 +599,20 @@ function showAim() {
   return (S.phase === 'pick' || S.phase === 'target') && S.picker === S.match.shooter;
 }
 
+const shade = (x0, y0, r0, x1, y1, r1, stops) => { const f = g.createRadialGradient(x0, y0, r0, x1, y1, r1); stops.forEach(([at, c]) => f.addColorStop(at, c)); return f; };
+const FELT = shade(T.width / 2, T.height / 2, 60, T.width / 2, T.height / 2, T.width * 0.6, [[0, COL.feltLit], [1, COL.felt]]);
+
 function drawTable() {
   roundRect(-RAIL, -RAIL, T.width + RAIL * 2, T.height + RAIL * 2, 18); g.fillStyle = COL.rail; g.fill();
   g.lineWidth = 3; g.strokeStyle = COL.railEdge; g.stroke();
-  g.fillStyle = COL.felt; g.fillRect(0, 0, T.width, T.height);
-  g.strokeStyle = COL.feltEdge; g.lineWidth = 4; g.strokeRect(2, 2, T.width - 4, T.height - 4);
-  g.strokeStyle = '#ffffff14'; g.lineWidth = 2; line(T.head_spot[0], 0, T.head_spot[0], T.height);
-  for (const p of T.pockets) { g.fillStyle = COL.pocket; circle(p.x, p.y, p.r); g.fill(); }
+  // sights: three between each pair of pockets along the long rails, three on the short ones
+  g.fillStyle = COL.sight;
+  for (const f of [1, 2, 3, 5, 6, 7]) for (const y of [-RAIL / 2, T.height + RAIL / 2]) { circle(T.width * f / 8, y, 3); g.fill(); }
+  for (const f of [1, 2, 3]) for (const x of [-RAIL / 2, T.width + RAIL / 2]) { circle(x, T.height * f / 4, 3); g.fill(); }
+  g.fillStyle = FELT; g.fillRect(0, 0, T.width, T.height);
+  g.strokeStyle = COL.feltEdge; g.lineWidth = 8; g.strokeRect(4, 4, T.width - 8, T.height - 8); // cushions
+  g.strokeStyle = '#ffffff14'; g.lineWidth = 2; line(T.head_spot[0], 8, T.head_spot[0], T.height - 8);
+  for (const p of T.pockets) { g.fillStyle = COL.pocket; circle(p.x, p.y, p.r); g.fill(); ring(p.x, p.y, p.r, COL.pocketRim, 3); }
 }
 
 /** A patch of slick or sticky table. Fainter on its last turn; the dots count the turns left. */
@@ -588,15 +626,39 @@ function drawZone(z) {
   g.restore();
 }
 
+function drawShadow([x, y, r, fl]) {
+  if (fl & FLAGS.POTTED) return;
+  const up = fl & FLAGS.LIFTED ? 9 : 3;
+  g.fillStyle = '#0005'; circle(x + up, y + up, r); g.fill();
+}
+
+/** Fading streaks behind fast balls, read back from the recording. */
+function drawTrails(frames, balls) {
+  balls.forEach(([, , r, fl], i) => {
+    if (fl & FLAGS.POTTED || !frames.length) return;
+    const step = tun.record_every / tun.sim_hz;
+    g.fillStyle = ballColour(i);
+    frames.forEach((f, n) => {
+      const [x, y] = f.b[i], [px, py] = (frames[n - 1] || f).b[i];
+      if (Math.hypot(x - px, y - py) / step < tun.trail_min_speed) return;
+      g.globalAlpha = 0.16 * (n / frames.length); circle(x, y, r * (0.4 + 0.5 * n / frames.length)); g.fill();
+    });
+  });
+  g.globalAlpha = 1;
+}
+
+const ownerOf = i => (S.match ? S.match.balls[i].owner : i === 0 ? -1 : T.balls[i - 1].owner);
+const ballColour = i => (ownerOf(i) < 0 ? COL.cue : COL.p[ownerOf(i)]);
+
 function drawBall(i, [x, y, r, fl]) {
   if (fl & FLAGS.POTTED) return;
-  const owner = S.match ? S.match.balls[i].owner : (i === 0 ? -1 : (i % 2));
   const lifted = fl & FLAGS.LIFTED;
-  if (lifted) { g.fillStyle = '#0006'; circle(x + 8, y + 10, r); g.fill(); }
   const lx = lifted ? x - 4 : x, ly = lifted ? y - 6 : y;
-  g.fillStyle = owner < 0 ? COL.cue : COL.p[owner];
+  g.fillStyle = ballColour(i); circle(lx, ly, r); g.fill();
+  // P2's balls are striped, so the two sides differ by more than colour.
+  if (ownerOf(i) === 1) { g.save(); g.clip(); g.fillStyle = COL.cue; g.fillRect(lx - r, ly - r * 0.36, r * 2, r * 0.72); g.restore(); }
+  g.fillStyle = shade(lx - r * 0.35, ly - r * 0.4, r * 0.1, lx, ly, r, [[0, '#ffffffb0'], [0.3, '#ffffff20'], [0.65, '#00000000'], [1, '#00000070']]);
   circle(lx, ly, r); g.fill();
-  g.fillStyle = '#ffffff55'; circle(lx - r * 0.35, ly - r * 0.35, r * 0.35); g.fill();
   if (fl & FLAGS.FROZEN) ring(lx, ly, r + 4, SPELL.anchor.colour, 3);
   if (fl & FLAGS.SHRUNK) ring(lx, ly, r + 4, SPELL.shrink.colour, 2);
   if (fl & FLAGS.HEAVY) ring(lx, ly, r + 3, SPELL.heavy_cue.colour, 4);
@@ -615,10 +677,16 @@ function drawAim() {
   line(cue.x, cue.y, guide.x, guide.y); g.setLineDash([]);
   ring(guide.x, guide.y, T.ball_radius, col, 1.5); g.globalAlpha = 1;
   // the cue stick, pulled back by power
-  const back = 20 + power * 120, ux = Math.cos(angle), uy = Math.sin(angle);
+  drawStick(cue, angle, 20 + power * 120);
+}
+
+function drawStick(cue, angle, back) {
+  const ux = Math.cos(angle), uy = Math.sin(angle), from = back + T.ball_radius, at = d => [cue.x - ux * d, cue.y - uy * d];
   g.save(); roundRect(-RAIL, -RAIL, T.width + RAIL * 2, T.height + RAIL * 2, 18); g.clip(); // keep the stick on the table
-  g.strokeStyle = '#d6b98c'; g.lineWidth = 7; g.lineCap = 'round';
-  line(cue.x - ux * (back + 10), cue.y - uy * (back + 10), cue.x - ux * (back + 230), cue.y - uy * (back + 230));
+  g.lineCap = 'butt';
+  for (const [a, b, w, c] of [[0, 5, 6, '#5fa8d3'], [5, 14, 6.5, '#f4f1e8'], [14, 150, 7, '#d6b98c'], [150, 240, 9, '#5b2f1a']]) {
+    g.strokeStyle = c; g.lineWidth = w; line(...at(from + a), ...at(from + b));
+  }
   g.restore();
 }
 
@@ -639,6 +707,7 @@ function drawTarget(sp, t) {
 }
 
 function drawReveal(r, t) {
+  const placed = []; // labels already drawn, so the next one keeps clear
   for (const e of r.events) {
     const since = t - e.t;
     if ((e.type !== 'cast' && e.type !== 'fizzle') || since < 0 || since > 1.6) continue;
@@ -649,18 +718,22 @@ function drawReveal(r, t) {
       if (sp.params.mode === 'directional') { g.strokeStyle = sp.colour; arrow(e.x, e.y, e.angle, 90); }
     }
     // Spells with no spot of their own are named beside the cue ball's side of the table.
-    const [lx, ly] = sp.target === 'none' ? [T.width / 2, e.by === 0 ? T.height - 40 : 40] : [e.x, e.y - 34];
-    label(lx, ly, `${sp.glyph} ${sp.name}${e.type === 'fizzle' ? ' (fizzled)' : ''}`, COL.p[e.by]);
+    const [lx, ly] = sp.target === 'none' ? [T.width / 2, e.by === 0 ? T.height - 40 : 40] : [e.x, e.y];
+    label(placed, lx, ly, `${sp.glyph} ${sp.name}${e.type === 'fizzle' ? ' (fizzled)' : ''}`, COL.p[e.by]);
   }
   g.globalAlpha = 1;
 }
 
-// text that stays upright when the table is rotated
-function label(x, y, text, col) {
+/** Upright text above a spot on the table, kept on screen and clear of labels already placed. */
+function label(placed, x, y, text, col) {
   const p = view.transformPoint(new DOMPoint(x, y));
   g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.font = '650 14px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const w = g.measureText(text).width + 16;
+  p.x = clamp(p.x, w / 2 + 6, innerWidth - w / 2 - 6);
+  p.y = Math.max(p.y - 34, 72);
+  while (placed.some(o => Math.abs(o.y - p.y) < 28 && Math.abs(o.x - p.x) < (o.w + w) / 2 + 4)) p.y += 30;
+  placed.push({ x: p.x, y: p.y, w });
   g.fillStyle = '#070b18e6'; g.fillRect(p.x - w / 2, p.y - 13, w, 26);
   g.strokeStyle = col; g.lineWidth = 1.5; g.strokeRect(p.x - w / 2, p.y - 13, w, 26);
   g.fillStyle = '#e6ecff'; g.fillText(text, p.x, p.y);

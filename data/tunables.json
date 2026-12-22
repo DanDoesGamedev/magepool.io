@@ -22,6 +22,11 @@
   "sound_full_speed": 1500,
   "sound_min_speed": 25,
 
+  "view_ease": 12,
+  "trail_frames": 14,
+  "trail_min_speed": 260,
+  "spark_min_speed": 500,
+
   "series_frames": 3,
   "deck_min": 4,
   "draft_offer": 3,
