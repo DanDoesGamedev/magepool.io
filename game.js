@@ -1,7 +1,7 @@
 // Mage Pool — browser client. Rules and physics live in src/ (pure, tested headless);
 // this file is input, screens and drawing.
 import { makeCtx, aimGuide, ballAt, triggerOf, FLAGS } from './src/sim.js';
-import { newMatch, playTurn } from './src/rules.js';
+import { newMatch, playTurn, canCast } from './src/rules.js';
 import { planShot, planReaction } from './src/cpu.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
@@ -134,13 +134,14 @@ function pick(i) {
 }
 
 function chooseSpell(id) {
-  S.phase = 'target'; S.spell = id; S.target = null;
+  S.phase = 'target'; S.spell = id;
+  S.target = SPELL[id].target === 'cue' ? { x: 0, y: 0, angle: 0, ballId: 0 } : null; // enchantments need no aiming
   targetUi();
 }
 
 function targetUi() {
   const sp = SPELL[S.spell];
-  const how = sp.target === 'ball' ? 'Tap a ball.' : (sp.effect === 'spawn_wall' || sp.params.mode === 'directional' ? 'Tap a spot, drag to turn it.' : 'Tap a spot.');
+  const how = sp.target === 'cue' ? '' : sp.target === 'ball' ? 'Tap a ball.' : (sp.effect === 'spawn_wall' || sp.params.mode === 'directional' ? 'Tap a spot, drag to turn it.' : 'Tap a spot.');
   ui(`<b>${sp.name}</b> (${when(sp)}): ${sp.text} ${how}`,
     [btn('Back', () => pick(S.picker), 'quiet'), btn('Cast', () => commit({ spell: S.spell, ...S.target }), 'go', !S.target)],
     S.match.players[S.picker].hand, S.spell);
@@ -190,6 +191,7 @@ function show(id, on) { $(id).classList.toggle('show', on); }
 /** When a spell goes off, in words. */
 function when(sp) {
   const { on, delay } = triggerOf(tun, sp);
+  if (on === 'strike') return 'on the strike';
   if (on === 'contact') return delay ? `${delay}s after first hit` : 'on first hit';
   return `${delay}s after strike`;
 }
@@ -203,6 +205,8 @@ function ui(prompt, actions = [], hand = null, selected = null) {
     el.className = 'card'; el.style.setProperty('--c', sp.colour);
     el.setAttribute('aria-pressed', String(id === selected));
     el.innerHTML = `<span class="g">${sp.glyph}</span><span class="n">${sp.name}</span><span class="w">${when(sp)}</span><span class="t">${sp.text}</span>`;
+    el.disabled = !canCast(sp, S.picker === S.match.shooter);
+    if (el.disabled) el.querySelector('.w').textContent = 'only on your shot';
     el.onclick = () => chooseSpell(id);
     return el;
   }));
@@ -251,6 +255,7 @@ canvas.addEventListener('pointerdown', e => {
   if (S.phase === 'aim') { S.drag = { start: w, moved: false }; canvas.setPointerCapture(e.pointerId); }
   else if (S.phase === 'target') {
     const sp = SPELL[S.spell];
+    if (sp.target === 'cue') return;
     if (sp.target === 'ball') {
       const id = ballAt(S.match.balls, w.x, w.y, tun.target_snap);
       if (id !== null) { const b = S.match.balls[id]; S.target = { ballId: id, x: b.x, y: b.y, angle: 0 }; targetUi(); }
@@ -359,13 +364,18 @@ function drawBall(i, [x, y, r, fl]) {
   g.fillStyle = '#ffffff55'; circle(lx - r * 0.35, ly - r * 0.35, r * 0.35); g.fill();
   if (fl & FLAGS.FROZEN) ring(lx, ly, r + 4, SPELL.anchor.colour, 3);
   if (fl & FLAGS.SHRUNK) ring(lx, ly, r + 4, SPELL.shrink.colour, 2);
+  if (fl & FLAGS.HEAVY) ring(lx, ly, r + 3, SPELL.heavy_cue.colour, 4);
+  if (fl & FLAGS.GHOST) ring(lx, ly, r + 5, SPELL.phase.colour, 2);
+  if (fl & FLAGS.SEEK) ring(lx, ly, r + 4, SPELL.seeker.colour, 2);
   if (lifted) ring(lx, ly, r + 5, SPELL.levitate.colour, 2);
 }
 
 function drawAim() {
   const cue = S.match.balls[0], { angle, power } = S.shot;
-  const guide = aimGuide(T, S.match.balls, angle, tun.aim_guide_length);
-  const sc = S.match.shooter, col = COL.p[sc];
+  const sc = S.match.shooter;
+  const phased = S.phase === 'target' && SPELL[S.spell].effect === 'phase';
+  const guide = aimGuide(T, S.match.balls, angle, tun.aim_guide_length, phased ? 1 - sc : null);
+  const col = COL.p[sc];
   g.setLineDash([8, 8]); g.strokeStyle = col; g.lineWidth = 2; g.globalAlpha = 0.8;
   line(cue.x, cue.y, guide.x, guide.y); g.setLineDash([]);
   ring(guide.x, guide.y, T.ball_radius, col, 1.5); g.globalAlpha = 1;
@@ -379,6 +389,7 @@ function drawAim() {
 
 function drawTarget(sp, t) {
   g.strokeStyle = sp.colour; g.fillStyle = sp.colour; g.lineWidth = 3;
+  if (sp.target === 'cue') { const c = S.match.balls[0]; ring(c.x, c.y, T.ball_radius + 7, sp.colour, 3); return; }
   if (sp.target === 'ball') { ring(t.x, t.y, T.ball_radius + 8, sp.colour, 3); return; }
   if (sp.effect === 'spawn_wall') {
     const h = sp.params.length / 2, ca = Math.cos(t.angle), sa = Math.sin(t.angle);

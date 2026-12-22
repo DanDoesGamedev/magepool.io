@@ -45,6 +45,9 @@ export function newMatch(data, { seed = 1, tableId = 'classic', deckIds = ['star
   return m;
 }
 
+/** Shot enchantments (`caster: "shooter"`) act on the strike, so only the shooter can use them. */
+export const canCast = (spell, isShooter) => isShooter || spell.caster !== 'shooter';
+
 export const clone = m => JSON.parse(JSON.stringify(m));
 
 /**
@@ -59,7 +62,9 @@ export function playTurn(data, m0, shot, casts, opts = {}) {
   const s = m.shooter, o = 1 - s;
 
   casts.forEach((c, i) => {
-    if (c && !m.players[i].hand.includes(c.spell)) throw new Error(`P${i + 1} has no ${c.spell} in hand`);
+    if (!c) return;
+    if (!m.players[i].hand.includes(c.spell)) throw new Error(`P${i + 1} has no ${c.spell} in hand`);
+    if (i !== s && !canCast(ctx.spells[c.spell], false)) throw new Error(`only the shooter can cast ${c.spell}`);
   });
   const ordered = [s, o].map(i => (casts[i] ? { ...casts[i], by: i } : null));
   const res = runShot(ctx, m.balls, shot, ordered, opts);

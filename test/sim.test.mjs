@@ -126,7 +126,54 @@ test('contact spells fizzle when the cue ball hits nothing', () => {
 
 test('every spell has a valid trigger', () => {
   for (const s of data.spells) {
-    assert.ok(['delay', 'contact'].includes(s.trigger?.on), `${s.id}: trigger.on`);
-    assert.ok(s.trigger.delay >= 0, `${s.id}: trigger.delay`);
+    assert.ok(['strike', 'delay', 'contact'].includes(s.trigger?.on), `${s.id}: trigger.on`);
+    assert.ok(s.trigger.on === 'strike' || s.trigger.delay >= 0, `${s.id}: trigger.delay`);
   }
+});
+
+// Shot enchantments: they act on the cue ball the moment it is struck.
+const FWD = { angle: 0, power: 0.4 };
+const three = (cue, b1, b2) => { const b = setup(cue, b1); Object.assign(b[2], { x: b2[0], y: b2[1], potted: false }); return b; };
+
+test('enchantments go off at the strike', () => {
+  const res = runShot(ctx, LANE(), LANE_SHOT, [cast('heavy_cue')]);
+  assert.equal(res.events.find(e => e.type === 'cast').t, 0);
+});
+
+test('seeker steers the first ball hit into the pocket ahead of it', () => {
+  // A cut shot that sends ball 1 up the table, wide of the top middle pocket (500, 0).
+  const wide = () => setup([503.5, 450], [500, 250]);
+  const shot = { angle: UP, power: 0.4 };
+  assert.ok(!potted(runShot(ctx, wide(), shot, []), 1), 'plain shot misses');
+  assert.ok(potted(runShot(ctx, wide(), shot, [cast('seeker')]), 1));
+});
+
+test('heavy cue keeps rolling through a ball that would stop it', () => {
+  const at = casts => runShot(ctx, setup([200, 250], [400, 250]), FWD, casts).balls[0].x;
+  assert.ok(at([cast('heavy_cue')]) > at([]) + 60);
+});
+
+test('phase passes the other mage\'s balls and still hits yours', () => {
+  // Ball 2 (owner 1) blocks ball 1 (owner 0).
+  const blocked = () => three([200, 250], [600, 250], [400, 250]);
+  assert.equal(ctx.table.balls[1].owner, 1);
+  const plain = runShot(ctx, blocked(), FWD, []), phased = runShot(ctx, blocked(), FWD, [cast('phase')]);
+  assert.notEqual(plain.balls[2].x, 400);
+  assert.equal(phased.balls[2].x, 400, 'their ball is untouched');
+  assert.ok(phased.balls[1].x > 620, 'yours is hit');
+});
+
+test('a levitating ball drops into a pocket it lands beside', () => {
+  const c = timed('levitate', AT(0));
+  const r = ctx.table.pockets[1].r, y = r * 1.4;
+  const away = { angle: Math.PI, power: 0.1 };
+  assert.ok(!potted(runShot(c, setup([400, 450], [500, y]), away, []), 1));
+  assert.ok(potted(runShot(c, setup([400, 450], [500, y]), away, [cast('levitate', { ballId: 1 })]), 1));
+});
+
+test('a phased cue ball cannot be potted', () => {
+  const at = () => setup([500, 200], [900, 450]);
+  const shot = { angle: UP, power: 0.2 };
+  assert.ok(potted(runShot(ctx, at(), shot, []), 0));
+  assert.ok(!potted(runShot(ctx, at(), shot, [cast('phase')]), 0));
 });

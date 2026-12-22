@@ -69,7 +69,7 @@ async function run(browser, url, label, viewport, touch) {
   await phase(page, 'aim-shown');
   await page.locator('#actions .btn.go').click();
   await phase(page, 'pick');
-  await page.locator('.card').first().click();
+  await page.locator('.card:enabled').first().click();
   await phase(page, 'target');
   const [w, h] = [viewport.width, viewport.height];
   await page.mouse.click(...(w > h ? [w * 0.66, h * 0.42] : [w * 0.5, h * 0.5]));

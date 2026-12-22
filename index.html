@@ -54,6 +54,7 @@
     .card .n { font-weight: 650; font-size: 13px; }
     .card .w { font-size: 11.5px; color: var(--muted); }
     .card .t { display: none; font-size: 11.5px; color: var(--muted); }
+    .card:disabled { opacity: .45; cursor: default; }
     .card[aria-pressed="true"] { background: #13203d; border-color: var(--c); }
     @media (min-width: 760px) and (min-height: 560px) { .card { width: 150px; } .card .t { display: block; } }
 
@@ -161,7 +162,8 @@
       <li><b>Cast:</b> both mages pick one spell in secret (or pass). The aim is secret too, so guess where the shot is going.</li>
       <li><b>Resolve:</b> the cue strikes and each spell goes off at its own moment: a set time after the strike, or when the cue ball first hits something. No hit, no spell.</li>
       <li>Amber balls are P1's, lilac are P2's. A ball counts for its owner, whoever potted it.</li>
-      <li>You hold 3 spells from a 6-spell deck. Cast spells are replaced. Shooter swaps every turn.</li>
+      <li><b>Shot enchantments</b> (Heavy Cue, Seeker, Phase) change your cue ball as you strike it, so you can only cast them on your own shot.</li>
+      <li>You hold 3 spells from your deck. Cast spells are replaced. Shooter swaps every turn.</li>
     </ul>
     <button class="btn" data-close>Got it</button>
   </dialog>

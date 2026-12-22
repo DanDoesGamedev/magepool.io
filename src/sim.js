@@ -2,15 +2,16 @@
 // Same table + balls + shot + casts → same result, so the CPU can test-fire shots
 // and (later) two browsers can each run the shot themselves.
 //
-// Spells reach the sim only through five effect hooks, picked by spells.json `effect`:
-//   spawn_wall · impulse · freeze · lift · scale
+// Spells reach the sim only through effect hooks, picked by spells.json `effect`:
+//   spawn_wall · impulse · freeze · lift · scale · phase · seek
 //
 // When a spell goes off is data too, `trigger: { on, delay }`:
 //   delay    `delay` seconds after the strike
+//   strike   the instant the cue strikes (shot enchantments)
 //   contact  `delay` seconds after the cue ball first touches another ball (never touches → fizzles)
 
-const FLAG_POTTED = 1, FLAG_LIFTED = 2, FLAG_FROZEN = 4, FLAG_SHRUNK = 8;
-export const FLAGS = { POTTED: FLAG_POTTED, LIFTED: FLAG_LIFTED, FROZEN: FLAG_FROZEN, SHRUNK: FLAG_SHRUNK };
+const FLAG_POTTED = 1, FLAG_LIFTED = 2, FLAG_FROZEN = 4, FLAG_SHRUNK = 8, FLAG_HEAVY = 16, FLAG_GHOST = 32, FLAG_SEEK = 64;
+export const FLAGS = { POTTED: FLAG_POTTED, LIFTED: FLAG_LIFTED, FROZEN: FLAG_FROZEN, SHRUNK: FLAG_SHRUNK, HEAVY: FLAG_HEAVY, GHOST: FLAG_GHOST, SEEK: FLAG_SEEK };
 
 /** Ball 0 is the cue ball (owner -1). Object balls come from tables.json in order. */
 export function newBalls(table) {
@@ -24,6 +25,20 @@ export function makeCtx(data, tableId) {
   const table = data.tables.find(t => t.id === tableId) || data.tables[0];
   const spells = Object.fromEntries(data.spells.map(s => [s.id, s]));
   return { tun: data.tunables, table, spells };
+}
+
+/** A ball in motion. A class with every field set up front keeps the hot loop fast. */
+class Ball {
+  constructor(b, r) {
+    this.id = b.id; this.owner = b.owner; this.potted = b.potted;
+    this.x = b.x; this.y = b.y; this.vx = 0; this.vy = 0; this.r = r; this.mass = 1;
+    this.frozenUntil = -1; this.liftedUntil = -1; this.shrunkUntil = -1; this.seekUntil = -1;
+    this.pocket = 1; this.land = 1; // how much wider pockets are for this ball: always, and as it lands
+    this.glide = false; this.landing = false;
+    this.ghostTo = -9;  // owner whose balls it passes through
+    this.seeker = null; // on the cue ball; handed to the first ball it hits as `seek`
+    this.seek = null;
+  }
 }
 
 /**
@@ -42,10 +57,7 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
   const R = table.ball_radius;
   const halfWall = tun.wall_thickness / 2;
 
-  const balls = balls0.map(b => ({
-    id: b.id, owner: b.owner, x: b.x, y: b.y, r: R, potted: b.potted,
-    vx: 0, vy: 0, mass: 1, frozenUntil: -1, liftedUntil: -1, shrunkUntil: -1,
-  }));
+  const balls = balls0.map(b => new Ball(b, R));
   const cue = balls[0];
   const speed = Math.max(0, Math.min(1, shot.power)) * tun.max_power;
   if (!cue.potted) { cue.vx = Math.cos(shot.angle) * speed; cue.vy = Math.sin(shot.angle) * speed; }
@@ -71,7 +83,6 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
   const maxSteps = Math.ceil(tun.max_shot_time / dt);
   // Balls at rest don't need checking against each other, except just after a spell or its end moves things.
   let settle = 0;
-  const still = b => b.vx === 0 && b.vy === 0;
 
   for (let step = 0; step <= maxSteps; step++) {
     // 1. Spells whose moment has come, in data `order`, shooter first on ties.
@@ -87,19 +98,22 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
     // 2. Effects running out.
     for (const b of balls) {
       if (b.frozenUntil >= 0 && t >= b.frozenUntil) { b.frozenUntil = -1; settle = 20; }
-      if (b.liftedUntil >= 0 && t >= b.liftedUntil) { b.liftedUntil = -1; settle = 20; }
-      if (b.shrunkUntil >= 0 && t >= b.shrunkUntil) { b.shrunkUntil = -1; b.r = R; b.mass = 1; settle = 20; }
+      if (b.liftedUntil >= 0 && t >= b.liftedUntil) { b.liftedUntil = -1; b.glide = false; b.landing = true; settle = 20; }
+      if (b.shrunkUntil >= 0 && t >= b.shrunkUntil) { b.shrunkUntil = -1; b.r = R; b.mass = 1; b.pocket = 1; settle = 20; }
+      if (b.seekUntil >= 0 && t >= b.seekUntil) b.seekUntil = -1;
     }
     const all = settle > 0;
     if (all) settle--;
     for (let i = walls.length - 1; i >= 0; i--) if (t >= walls[i].until) walls.splice(i, 1);
 
-    if (frames && step % tun.record_every === 0) frames.push(frame(t, balls, walls));
+    if (frames && step % tun.record_every === 0) frames.push(frame(t, balls, walls, R));
 
     // 3. Move + slow down.
     for (const b of balls) {
       if (b.potted || b.frozenUntil >= 0 || (b.vx === 0 && b.vy === 0)) continue;
+      if (b.seekUntil >= 0) steer(b, b.seek.pocket, b.seek.turn * dt);
       b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.glide) continue;
       b.vx *= friction; b.vy *= friction;
       const sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
       if (sp < tun.rest_speed) { b.vx = 0; b.vy = 0; }
@@ -108,9 +122,12 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
 
     // 4. Pockets (lifted balls float over them).
     for (const b of balls) {
-      if (b.potted || b.liftedUntil >= 0 || (!all && still(b))) continue;
+      if (b.potted || b.liftedUntil >= 0 || (!all && b.vx === 0 && b.vy === 0)) continue;
+      const wide = b.landing ? b.land : b.pocket;
+      b.landing = false;
       for (const p of table.pockets) {
-        if ((b.x - p.x) ** 2 + (b.y - p.y) ** 2 < p.r * p.r) {
+        const dx = b.x - p.x, dy = b.y - p.y, r = p.r * wide;
+        if (dx * dx + dy * dy < r * r) {
           b.potted = true; b.vx = 0; b.vy = 0; b.frozenUntil = -1;
           potted.push({ id: b.id, owner: b.owner, t });
           events.push({ t, type: 'pot', ballId: b.id, owner: b.owner });
@@ -121,7 +138,7 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
 
     // 5. Cushions.
     for (const b of balls) {
-      if (b.potted || (!all && still(b))) continue;
+      if (b.potted || (!all && b.vx === 0 && b.vy === 0)) continue;
       if (b.x < b.r) { b.x = b.r; if (b.vx < 0) b.vx = -b.vx * tun.cushion_bounce; }
       if (b.x > table.width - b.r) { b.x = table.width - b.r; if (b.vx > 0) b.vx = -b.vx * tun.cushion_bounce; }
       if (b.y < b.r) { b.y = b.r; if (b.vy < 0) b.vy = -b.vy * tun.cushion_bounce; }
@@ -148,16 +165,19 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
     for (let i = 0; i < balls.length; i++) {
       const a = balls[i];
       if (a.potted || a.liftedUntil >= 0) continue;
+      const aStill = a.vx === 0 && a.vy === 0;
       for (let j = i + 1; j < balls.length; j++) {
         const b = balls[j];
-        if (b.potted || b.liftedUntil >= 0 || (!all && still(a) && still(b))) continue;
+        if (b.potted || b.liftedUntil >= 0 || (!all && aStill && b.vx === 0 && b.vy === 0)) continue;
         let dx = b.x - a.x, dy = b.y - a.y;
         const rr = a.r + b.r, d2 = dx * dx + dy * dy;
         if (d2 >= rr * rr) continue;
+        if (a.ghostTo === b.owner) continue;
         if (i === 0 && contactT === null) {
           contactT = t;
           events.push({ t, type: 'contact', ballId: b.id, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
           for (const p of pending) if (p.at === null) p.at = t + p.wait;
+          a.ghostTo = -9;
         }
         const ia = a.frozenUntil >= 0 ? 0 : 1 / a.mass, ib = b.frozenUntil >= 0 ? 0 : 1 / b.mass;
         if (ia + ib === 0) continue;
@@ -171,17 +191,32 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
         const jmp = -(1 + tun.ball_bounce) * vn / (ia + ib);
         a.vx -= jmp * ia * nx; a.vy -= jmp * ia * ny;
         b.vx += jmp * ib * nx; b.vy += jmp * ib * ny;
+        if (a.seeker) {
+          b.seek = { pocket: pocketAhead(table.pockets, b), turn: a.seeker.turn };
+          b.seekUntil = t + a.seeker.time;
+          a.seeker = null;
+        }
       }
     }
 
     t += dt;
-    if (t >= effectsEnd && !pending.some(p => p.at !== null) && balls.every(b => b.potted || (b.vx === 0 && b.vy === 0))) break;
+    if (settle > 0) continue;
+    let moving = false;
+    for (let i = 0; i < balls.length && !moving; i++) moving = !balls[i].potted && (balls[i].vx !== 0 || balls[i].vy !== 0);
+    if (!moving && !pending.some(p => p.at !== null)) {
+      if (t >= effectsEnd) break;
+      // Nothing left moving: running effects end now rather than keep everyone waiting.
+      effectsEnd = t;
+      for (const b of balls) for (const k of ['frozenUntil', 'liftedUntil', 'shrunkUntil']) if (b[k] > t) b[k] = t;
+      for (const w of walls) if (w.until > t) w.until = t;
+      settle = 20;
+    }
   }
   // The cue ball never touched anything: contact spells have nothing to go off on.
   for (const { c, s } of pending) {
     if (!c.probe) events.push({ t, type: 'fizzle', by: c.by, spell: s.id, x: c.x, y: c.y, angle: c.angle, ballId: c.ballId });
   }
-  if (frames) frames.push(frame(t, balls, walls));
+  if (frames) frames.push(frame(t, balls, walls, R));
 
   return {
     balls: balls.map(b => ({ id: b.id, owner: b.owner, x: b.x, y: b.y, r: R, potted: b.potted })),
@@ -191,7 +226,8 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
 
 /** When a spell goes off: its own `trigger`, else spell_delay after the strike. */
 export function triggerOf(tun, s) {
-  return { on: s.trigger?.on ?? 'delay', delay: s.trigger?.delay ?? (s.trigger?.on === 'contact' ? 0 : tun.spell_delay) };
+  const on = s.trigger?.on ?? 'delay';
+  return { on, delay: on === 'strike' ? 0 : s.trigger?.delay ?? (on === 'contact' ? 0 : tun.spell_delay) };
 }
 
 function applySpell(c, s, balls, walls, t, R, events) {
@@ -199,13 +235,18 @@ function applySpell(c, s, balls, walls, t, R, events) {
   const until = t + (s.duration || 0);
   const ev = { t, type: 'cast', by: c.by, spell: s.id, x: c.x, y: c.y, angle: c.angle, ballId: c.ballId };
 
-  if (s.target === 'ball') {
-    const b = balls[c.ballId];
+  if (s.target === 'ball' || s.target === 'cue') {
+    const b = balls[s.target === 'cue' ? 0 : c.ballId];
     if (!b || b.potted) { events.push({ ...ev, type: 'fizzle' }); return t; }
     ev.x = b.x; ev.y = b.y;
     if (s.effect === 'freeze') { b.vx = 0; b.vy = 0; b.frozenUntil = until; }
-    else if (s.effect === 'lift') { b.liftedUntil = until; }
-    else if (s.effect === 'scale') { b.r = R * P.factor; b.mass = P.factor * P.factor; b.shrunkUntil = until; }
+    else if (s.effect === 'lift') { b.liftedUntil = until; b.glide = !!P.glide; b.land = P.land || 1; }
+    else if (s.effect === 'scale') {
+      const k = P.factor || 1;
+      b.r = R * k; b.mass = P.mass ?? k * k; b.pocket = P.pocket || 1; b.shrunkUntil = until;
+    }
+    else if (s.effect === 'seek') { b.seeker = { turn: P.turn, time: P.time }; }
+    else if (s.effect === 'phase') { b.ghostTo = 1 - c.by; b.mass = P.mass || 1; b.pocket = P.pocket ?? 1; }
     events.push(ev);
     return until;
   }
@@ -239,6 +280,26 @@ function applySpell(c, s, balls, walls, t, R, events) {
   return until;
 }
 
+/** The pocket closest to dead ahead of a rolling ball. */
+function pocketAhead(pockets, b) {
+  let best = null, top = -Infinity;
+  for (const p of pockets) {
+    const dx = p.x - b.x, dy = p.y - b.y, k = (dx * b.vx + dy * b.vy) / Math.sqrt(dx * dx + dy * dy || 1);
+    if (k > top) { top = k; best = p; }
+  }
+  return best;
+}
+
+/** Turn a ball's path toward a point by at most `max` radians, keeping its speed. */
+function steer(b, p, max) {
+  const dx = p.x - b.x, dy = p.y - b.y, sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy), d = Math.sqrt(dx * dx + dy * dy);
+  if (sp === 0 || d === 0) return;
+  const off = (b.vx * dy - b.vy * dx) / (sp * d); // sine of the angle still to turn
+  const a = Math.max(-max, Math.min(max, off));
+  const vx = b.vx - b.vy * a, vy = b.vy + b.vx * a, k = sp / Math.sqrt(vx * vx + vy * vy);
+  b.vx = vx * k; b.vy = vy * k;
+}
+
 function closestOnSegment(w, px, py) {
   const ex = w.x2 - w.x1, ey = w.y2 - w.y1;
   const L = ex * ex + ey * ey;
@@ -246,23 +307,24 @@ function closestOnSegment(w, px, py) {
   return [w.x1 + ex * k, w.y1 + ey * k];
 }
 
-function frame(t, balls, walls) {
+function frame(t, balls, walls, R) {
   return {
     t,
     b: balls.map(b => [b.x, b.y, b.r,
       (b.potted ? FLAG_POTTED : 0) | (b.liftedUntil >= 0 ? FLAG_LIFTED : 0) |
-      (b.frozenUntil >= 0 ? FLAG_FROZEN : 0) | (b.shrunkUntil >= 0 ? FLAG_SHRUNK : 0)]),
+      (b.frozenUntil >= 0 ? FLAG_FROZEN : 0) | (b.shrunkUntil >= 0 ? (b.r < R ? FLAG_SHRUNK : FLAG_HEAVY) : 0) |
+      (b.ghostTo !== -9 ? FLAG_GHOST : 0) | (b.seeker || b.seekUntil >= 0 ? FLAG_SEEK : 0)]),
     w: walls.map(w => [w.x1, w.y1, w.x2, w.y2]),
   };
 }
 
-/** Aim guide: where the cue ball first touches a ball or cushion along `angle`. */
-export function aimGuide(table, balls, angle, maxLen) {
+/** Aim guide: where the cue ball first touches a ball or cushion along `angle`. `through`: owner whose balls it passes. */
+export function aimGuide(table, balls, angle, maxLen, through = null) {
   const cue = balls[0], R = table.ball_radius;
   const ux = Math.cos(angle), uy = Math.sin(angle);
   let best = maxLen, hit = null;
   for (const b of balls) {
-    if (b.id === 0 || b.potted) continue;
+    if (b.id === 0 || b.potted || b.owner === through) continue;
     // ray vs circle of radius 2R around b
     const ox = cue.x - b.x, oy = cue.y - b.y;
     const B = ox * ux + oy * uy, C = ox * ox + oy * oy - 4 * R * R;

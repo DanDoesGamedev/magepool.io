@@ -57,6 +57,7 @@ sequenceDiagram
 
 | `on` | Goes off | If the cue ball hits nothing |
 |---|---|---|
+| `strike` | The instant the cue strikes (shot enchantments, shooter only) | Still goes off |
 | `delay` | `delay` seconds after the strike | Still goes off |
 | `contact` | `delay` seconds after the cue ball first touches a ball | Fizzles |
 
@@ -69,7 +70,7 @@ sequenceDiagram
 
 | File | One row is | Key fields |
 |---|---|---|
-| `data/spells.json` | a spell card | `id`, `name`, `target` (ball/table/zone), `effect`, `params`, `duration`, `trigger` |
+| `data/spells.json` | a spell card | `id`, `name`, `target` (ball/point/cue), `effect`, `params`, `duration`, `trigger`, `caster` |
 | `data/decks.json` | a starting deck | `id`, `spells[]` |
 | `data/tables.json` | a table layout | `id`, `pockets[]`, `balls[]`, `head_spot` |
 | `data/difficulties.json` | a CPU skill level | `shot_samples`, `top_shots`, `opp_guesses`, `pessimism`, `aim_noise`, `power_noise`, `spell_skill` |
@@ -80,6 +81,19 @@ sequenceDiagram
 ```
 
 MVP deck (6): **Ice Wall, Fireball (burns through walls), Levitate, Gust, Shrink, Anchor**.
+
+**Shot enchantments** (`target: "cue"`, `caster: "shooter"`, on the strike): **Heavy Cue, Seeker, Phase**.
+
+**When each reworked spell is the best pick**
+
+| Spell | Moment |
+|---|---|
+| Shrink | A ball just outside a pocket: shrunk, it drops from 1.6x as far away |
+| Anchor | Their ball is about to be potted: pin it |
+| Levitate | Your ball is blocked: it glides over everything and drops into a pocket it lands beside |
+| Heavy Cue | Your balls are buried in a cluster |
+| Seeker | You can hit your ball but the pot is a few degrees off |
+| Phase | One of theirs is in the way |
 
 ### Tunables (`data/tunables.json`)
 

@@ -6,11 +6,11 @@ import { planReaction } from '../src/cpu.js';
 
 const HAND = data.tunables.hand_size;
 
-test('new match deals a hand to each player from a 6-card deck', () => {
+test('new match deals a hand to each player from their deck', () => {
   const m = newMatch(data, { seed: 7 });
   for (const p of m.players) {
     assert.equal(p.hand.length, HAND);
-    assert.equal(p.hand.length + p.deck.length, 6);
+    assert.equal(p.hand.length + p.deck.length, data.decks[0].spells.length);
   }
 });
 
@@ -33,14 +33,16 @@ test('casting a spell not in hand is refused', () => {
 
 test('deck reshuffles from the discard pile when empty', () => {
   let m = newMatch(data, { seed: 3 });
-  for (let i = 0; i < 6; i++) {
+  const size = data.decks[0].spells.length;
+  for (let i = 0; i < size; i++) {
+    m.shooter = 0;
     const spell = m.players[0].hand[0];
     m = playTurn(data, m, { angle: Math.PI, power: 0.02 }, [{ spell, x: 50, y: 50, angle: 0, ballId: 0 }, null]).match;
     m.winner = null;
   }
   const p = m.players[0];
   assert.equal(p.hand.length, HAND);
-  assert.equal(p.hand.length + p.deck.length + p.discard.length, 6);
+  assert.equal(p.hand.length + p.deck.length + p.discard.length, size);
 });
 
 test('potted balls count for their owner, even off the other player\'s shot', () => {
@@ -93,4 +95,13 @@ test('the CPU picks its reaction without being given the shot', () => {
   const cast = planReaction(data, m, data.difficulties[0]);
   assert.ok(cast === null || m.players[1].hand.includes(cast.spell));
   assert.deepEqual(planReaction(data, m, data.difficulties[0]), cast, 'same match, same pick');
+});
+
+test('only the shooter can cast a shot enchantment', () => {
+  const m = newMatch(data, { seed: 7 });
+  m.players[1].hand = ['seeker', 'gust', 'anchor'];
+  const seeker = { spell: 'seeker', ballId: 0 };
+  assert.throws(() => playTurn(data, m, { angle: 0, power: 0.5 }, [null, seeker]), /only the shooter/);
+  m.shooter = 1;
+  assert.ok(playTurn(data, m, { angle: 0, power: 0.5 }, [null, seeker]).result.events.some(e => e.spell === 'seeker'));
 });

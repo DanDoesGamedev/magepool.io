@@ -1,8 +1,9 @@
 // Shared by the balance report (scripts/balance.mjs) and the difficulty tests.
 import { data } from '../test/data.mjs';
-import { newMatch, playTurn } from '../src/rules.js';
+import { newMatch, playTurn, canCast } from '../src/rules.js';
 import { planShot, planReaction } from '../src/cpu.js';
 
+const SPELL = Object.fromEntries(data.spells.map(s => [s.id, s]));
 const zero = () => Object.fromEntries(data.spells.map(s => [s.id, 0]));
 
 /** Play games [from, to) between two difficulties; seeds and who breaks follow the game number. */
@@ -23,7 +24,7 @@ export function playGames({ from, to, d1, d2 }) {
       const casts = []; casts[s] = plan.cast; casts[o] = react;
       for (const i of [0, 1]) {
         st.decisions++;
-        for (const h of new Set(m.players[i].hand)) st.held[h]++;
+        for (const h of new Set(m.players[i].hand)) if (canCast(SPELL[h], i === s)) st.held[h]++;
         if (casts[i]) st.cast[casts[i].spell]++; else st.passes++;
       }
       const plain = playTurn(data, m, plan.shot, [null, null]).result;
@@ -58,7 +59,7 @@ export function report(st, title) {
     `| Turns where spells changed what was potted | ${pct(st.spellChanged, st.turns)} |`,
     `| Pass rate | ${pct(st.passes, st.decisions)} |`,
     `| CPU think time (both picks) avg / max | ${(st.thinkMs / st.turns).toFixed(0)} / ${st.maxThinkMs.toFixed(0)} ms |`,
-    '\n| Spell | Held | Cast | Cast when held | Fizzled |\n|---|---|---|---|---|',
+    '\n| Spell | Held (castable) | Cast | Cast when held | Fizzled |\n|---|---|---|---|---|',
     ...data.spells.map(s => `| ${s.name} | ${st.held[s.id]} | ${st.cast[s.id]} | ${pct(st.cast[s.id], st.held[s.id])} | ${pct(st.fizzled[s.id], st.cast[s.id])} |`),
   ];
   return rows.join('\n');
