@@ -4,31 +4,31 @@
     "text": "A wall of ice appears where you tap. Drag to turn it.",
     "target": "point", "effect": "spawn_wall", "order": 1,
     "trigger": { "on": "delay", "delay": 0.2 },
-    "params": { "length": 150, "bounce": 0.9 }, "duration": 3.0,
+    "params": { "length": 100, "bounce": 0.9 }, "duration": 3.0,
     "colour": "#7dd3fc"
   },
   {
     "id": "anchor", "name": "Anchor", "glyph": "⚓",
     "text": "Pin a ball in place. It can't move, and things bounce off it.",
     "target": "ball", "effect": "freeze", "order": 2,
-    "trigger": { "on": "delay", "delay": 0.1 },
+    "trigger": { "on": "delay", "delay": 0.25 },
     "params": {}, "duration": 2.5,
     "colour": "#94a3b8"
   },
   {
     "id": "shrink", "name": "Shrink", "glyph": "✦",
-    "text": "Shrink a ball. It gets light, so a hit sends it flying.",
+    "text": "Shrink a ball. It flies off when hit and slips into pockets from further out.",
     "target": "ball", "effect": "scale", "order": 3,
     "trigger": { "on": "delay", "delay": 0.1 },
-    "params": { "factor": 0.5 }, "duration": 3.0,
+    "params": { "factor": 0.5, "pocket": 1.6 }, "duration": 4.0,
     "colour": "#a3e635"
   },
   {
     "id": "levitate", "name": "Levitate", "glyph": "☁",
-    "text": "Lift a ball. It floats over balls, walls and pockets, then drops.",
+    "text": "Lift a ball. It glides over everything without slowing, then drops into any pocket close by.",
     "target": "ball", "effect": "lift", "order": 4,
-    "trigger": { "on": "delay", "delay": 0.6 },
-    "params": {}, "duration": 1.5,
+    "trigger": { "on": "delay", "delay": 0.3 },
+    "params": { "glide": true, "land": 1.8 }, "duration": 1.0,
     "colour": "#f0abfc"
   },
   {
@@ -36,15 +36,39 @@
     "text": "Wind pushes every ball near the tap. Drag to aim it.",
     "target": "point", "effect": "impulse", "order": 5,
     "trigger": { "on": "contact", "delay": 0.15 },
-    "params": { "mode": "directional", "radius": 180, "force": 400 }, "duration": 0,
+    "params": { "mode": "directional", "radius": 110, "force": 220 }, "duration": 0,
     "colour": "#e2e8f0"
   },
   {
     "id": "fireball", "name": "Fireball", "glyph": "✹",
     "text": "Blast balls away from the tap. Melts ice walls it touches.",
     "target": "point", "effect": "impulse", "order": 6,
-    "trigger": { "on": "contact", "delay": 0 },
-    "params": { "mode": "radial", "radius": 150, "force": 900, "melts": true }, "duration": 0,
+    "trigger": { "on": "contact", "delay": 0.1 },
+    "params": { "mode": "radial", "radius": 100, "force": 400, "melts": true }, "duration": 0,
     "colour": "#fb923c"
+  },
+  {
+    "id": "heavy_cue", "name": "Heavy Cue", "glyph": "⬢",
+    "text": "Your cue ball weighs five times as much and ploughs through the pack.",
+    "target": "cue", "effect": "scale", "order": 0, "caster": "shooter",
+    "trigger": { "on": "strike" },
+    "params": { "mass": 5 }, "duration": 4.0,
+    "colour": "#facc15"
+  },
+  {
+    "id": "seeker", "name": "Seeker", "glyph": "➹",
+    "text": "The first ball you hit bends toward the pocket ahead of it. Any ball, so mind whose.",
+    "target": "cue", "effect": "seek", "order": 0, "caster": "shooter",
+    "trigger": { "on": "strike" },
+    "params": { "turn": 0.6, "time": 0.8 }, "duration": 0,
+    "colour": "#2dd4bf"
+  },
+  {
+    "id": "phase", "name": "Phase", "glyph": "◌",
+    "text": "Your cue ball passes through their balls, hits yours hard, and can't be potted.",
+    "target": "cue", "effect": "phase", "order": 0, "caster": "shooter",
+    "trigger": { "on": "strike" },
+    "params": { "mass": 4, "pocket": 0 }, "duration": 0,
+    "colour": "#a5b4fc"
   }
 ]

@@ -23,6 +23,9 @@
   "balls_to_win": 4,
   "scratch_penalty": 0,
 
+  "cpu_wobble": 0.01,
+  "cpu_cast_margin": 1,
+
   "aim_pull_full": 320,
   "target_snap": 45,
   "aim_guide_length": 600
