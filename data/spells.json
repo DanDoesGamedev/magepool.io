@@ -4,7 +4,7 @@
     "text": "A wall of ice where you tap. Drag to turn it. Leaves the table slick.",
     "target": "point", "effect": "spawn_wall", "order": 1,
     "trigger": { "on": "delay", "delay": 0.2 },
-    "params": { "length": 100, "bounce": 0.9 }, "surface": { "kind": "slick", "radius": 70 }, "duration": 3.0,
+    "params": { "length": 115, "bounce": 0.9 }, "surface": { "kind": "slick", "radius": 70 }, "duration": 3.0,
     "colour": "#7dd3fc"
   },
   {
@@ -41,10 +41,10 @@
   },
   {
     "id": "fireball", "name": "Fireball", "glyph": "✹",
-    "text": "Blast balls away from the tap. Melts ice, and leaves scorched felt that drags.",
+    "text": "Blast balls away from the tap. Burns walls and ice, and leaves scorched felt that drags.",
     "target": "point", "effect": "impulse", "order": 6,
     "trigger": { "on": "contact", "delay": 0.1 },
-    "params": { "mode": "radial", "radius": 100, "force": 400, "melts": true }, "surface": { "kind": "sticky", "radius": 55 }, "duration": 0,
+    "params": { "mode": "radial", "radius": 95, "force": 360, "melts": true }, "surface": { "kind": "sticky", "radius": 55 }, "duration": 0,
     "colour": "#fb923c"
   },
   {
@@ -70,5 +70,53 @@
     "trigger": { "on": "strike" },
     "params": { "mass": 4, "pocket": 0 }, "duration": 0,
     "colour": "#a5b4fc"
+  },
+  {
+    "id": "magnet", "name": "Magnet", "glyph": "◎",
+    "text": "Pulls every ball near the tap toward it.",
+    "target": "point", "effect": "impulse", "order": 5,
+    "trigger": { "on": "delay", "delay": 0.5 },
+    "params": { "mode": "radial", "radius": 130, "force": -340 }, "duration": 0,
+    "colour": "#f87171"
+  },
+  {
+    "id": "rift", "name": "Rift", "glyph": "◉",
+    "text": "Opens a seventh pocket for a moment. It swallows any ball that rolls in.",
+    "target": "point", "effect": "spawn_pocket", "order": 1,
+    "trigger": { "on": "contact", "delay": 0.1 },
+    "params": { "radius": 22 }, "duration": 1.2,
+    "colour": "#c4b5fd"
+  },
+  {
+    "id": "bumper", "name": "Bumper", "glyph": "▰",
+    "text": "A springy wall. Balls leave it faster than they came. Drag to turn it.",
+    "target": "point", "effect": "spawn_wall", "order": 1,
+    "trigger": { "on": "contact", "delay": 0 },
+    "params": { "length": 80, "bounce": 1.25 }, "duration": 2.0,
+    "colour": "#f472b6"
+  },
+  {
+    "id": "quagmire", "name": "Quagmire", "glyph": "≋",
+    "text": "The felt turns to mud where you tap. Balls bog down in it.",
+    "target": "point", "effect": "surface", "order": 1,
+    "trigger": { "on": "delay", "delay": 0.1 },
+    "params": {}, "duration": 0, "surface": { "kind": "mud", "radius": 90, "turns": 3 },
+    "colour": "#d6a35c"
+  },
+  {
+    "id": "beckon", "name": "Beckon", "glyph": "»",
+    "text": "Balls near the tap roll toward their closest pocket. Everyone's, so mind whose.",
+    "target": "point", "effect": "impulse", "order": 5,
+    "trigger": { "on": "contact", "delay": 0.2 },
+    "params": { "mode": "home", "radius": 100, "force": 260 }, "duration": 0,
+    "colour": "#fde047"
+  },
+  {
+    "id": "counterspell", "name": "Counterspell", "glyph": "∅",
+    "text": "Cancels the other mage's spell. Too slow to stop a shot enchantment.",
+    "target": "none", "effect": "counter", "order": 0,
+    "trigger": { "on": "delay", "delay": 0.05 },
+    "params": {}, "duration": 0,
+    "colour": "#60a5fa"
   }
 ]

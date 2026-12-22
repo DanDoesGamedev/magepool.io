@@ -72,7 +72,7 @@ sequenceDiagram
 |---|---|---|
 | `data/spells.json` | a spell card | `id`, `name`, `target` (ball/point/cue), `effect`, `params`, `duration`, `trigger`, `caster`, `surface` |
 | `data/surfaces.json` | a kind of table surface | `id`, `drag` (1 = normal felt), `colour` |
-| `data/decks.json` | a starting deck | `id`, `spells[]` |
+| `data/decks.json` | a themed deck | `id`, `name`, `text`, `colour`, `spells[]` |
 | `data/tables.json` | a table layout | `id`, `pockets[]`, `balls[]`, `head_spot` |
 | `data/difficulties.json` | a CPU skill level | `shot_samples`, `top_shots`, `opp_guesses`, `pessimism`, `aim_noise`, `power_noise`, `spell_skill` |
 
@@ -81,7 +81,34 @@ sequenceDiagram
   "effect": "spawn_wall", "params": { "length": 120, "bounce": 0.9 }, "duration": 2.0 }
 ```
 
-MVP deck (6): **Ice Wall, Fireball (burns through walls), Levitate, Gust, Shrink, Anchor**.
+**15 spells, 4 themed decks of 6** (`data/decks.json`), or build your own 6. No duplicates in a deck.
+
+| Deck | Plan | Spells |
+|---|---|---|
+| Frost | Hold the table | Ice Wall, Anchor, Quagmire, Counterspell, Shrink, Heavy Cue |
+| Storm | Keep balls moving | Gust, Beckon, Levitate, Magnet, Counterspell, Seeker |
+| Ember | Break things open | Fireball, Heavy Cue, Beckon, Rift, Gust, Bumper |
+| Trickster | Win from nowhere | Phase, Seeker, Rift, Bumper, Shrink, Levitate |
+
+**Who beats whom**
+
+| Spell | Beats | Loses to |
+|---|---|---|
+| Ice Wall | Seeker, Phase, Heavy Cue (walls stop them all) | Fireball (burns it), Levitate |
+| Anchor | Fireball, Gust, Magnet, Beckon, Levitate (a pinned ball won't move) | Counterspell |
+| Shrink | Quagmire (the ball needs less roll to drop) | Gust, Magnet, Fireball (light balls fly) |
+| Levitate | Ice Wall, Bumper, Rift, Quagmire (floats over) | Anchor |
+| Gust | Shrink, Seeker (blows the ball off line) | Anchor |
+| Fireball | Ice Wall, Bumper (burns walls), Shrink | Anchor |
+| Heavy Cue | Counterspell (acts on the strike) | Quagmire, Ice Wall, Bumper |
+| Seeker | Counterspell | Ice Wall, Gust, Rift |
+| Phase | Counterspell | Ice Wall, Quagmire |
+| Magnet | Shrink | Anchor, Beckon |
+| Rift | Seeker (swallows the ball on its way) | Levitate |
+| Bumper | Heavy Cue | Fireball, Levitate |
+| Quagmire | Beckon, Heavy Cue, Phase (balls bog down) | Shrink, Levitate |
+| Beckon | Magnet (pulls away from it, toward a pocket) | Quagmire, Anchor |
+| Counterspell | Every spell on a delay or contact | Shot enchantments, or a pass (wasted) |
 
 **Shot enchantments** (`target: "cue"`, `caster: "shooter"`, on the strike): **Heavy Cue, Seeker, Phase**.
 
@@ -131,7 +158,7 @@ Art: **2D stereotypical wizards** as simple silhouettes either side of the table
 | MVP | Active |
 | About box crediting /u/Ninwa | Active |
 | CPU opponent with difficulty slider (#8) | Active |
-| Spell table to 15 cards | Pending |
+| Spell table to 15 cards (#4) | Done |
 | Table surfaces left by spells (#5) | Done |
 | PeerJS with hidden picks | Pending |
 | Deckbuilding between frames | Not planned |

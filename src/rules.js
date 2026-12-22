@@ -30,7 +30,8 @@ function drawTo(holder, p, n) {
   }
 }
 
-export function newMatch(data, { seed = 1, tableId = 'classic', deckIds = ['starter', 'starter'] } = {}) {
+/** `decks[i]` is player i's deck: an id from decks.json, or a list of spell ids (a built deck). */
+export function newMatch(data, { seed = 1, tableId = 'classic', decks = [data.decks[0].id, data.decks[0].id] } = {}) {
   const ctx = makeCtx(data, tableId);
   const m = {
     seed: seed | 0, tableId, shooter: 0, turn: 1, winner: null,
@@ -39,8 +40,8 @@ export function newMatch(data, { seed = 1, tableId = 'classic', deckIds = ['star
     players: [0, 1].map(() => ({ deck: [], hand: [], discard: [], potted: 0 })),
   };
   m.players.forEach((p, i) => {
-    const deck = data.decks.find(d => d.id === deckIds[i]) || data.decks[0];
-    p.deck = shuffle(m, deck.spells);
+    const d = decks[i];
+    p.deck = shuffle(m, Array.isArray(d) ? d : (data.decks.find(x => x.id === d) || data.decks[0]).spells);
     drawTo(m, p, data.tunables.hand_size);
   });
   return m;

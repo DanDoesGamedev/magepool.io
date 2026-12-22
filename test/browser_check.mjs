@@ -53,6 +53,8 @@ async function run(browser, url, label, viewport, touch) {
   await shot('1-title');
   await page.fill('#diff', '0');
   await page.click('#playCpu');
+  await shot('1b-decks');
+  await page.click('#deckGo');
   await phase(page, 'aim');
   await aim(page);
   await shot('2-aim');

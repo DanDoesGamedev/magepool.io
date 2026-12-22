@@ -48,7 +48,13 @@ export function planReaction(data, m, diff) {
       if (!seen.has(key)) { seen.add(key); mine.push(c); }
     }
   }
-  return choose(mine, c => guesses.map(g => score(ctx, m, me, runShot(ctx, m.balls, g.shot, [null, c], { zones: m.zones }))), diff, rng, ctx.tun.cpu_cast_margin).cast;
+  // Expect a spell from the shooter on every other guess.
+  const theirs = unique(allSpells(m.players[them]));
+  guesses.forEach((g, i) => {
+    const pool = i % 2 && diff.opp_guesses ? castOptions(ctx, m, theirs, snapsFor(ctx, m, g.shot, theirs), them) : [];
+    g.cast = pool.length ? pool[Math.floor(rand(rng) * pool.length)] : null;
+  });
+  return choose(mine, c => guesses.map(g => score(ctx, m, me, runShot(ctx, m.balls, g.shot, [g.cast, c], { zones: m.zones }))), diff, rng, ctx.tun.cpu_cast_margin).cast;
 }
 
 /** The best shot for each enchantment in hand, aimed with it in mind. */
@@ -160,7 +166,7 @@ function castOptions(ctx, m, spellIds, snaps, by) {
     if (!snaps[id]) continue;
     const s = spells[id];
     const at = (x, y, angle, extra) => ({ spell: id, by, ballId: null, x: clamp(x, 0, table.width), y: clamp(y, 0, table.height), angle, ...extra });
-    if (s.target === 'cue') {
+    if (s.target === 'cue' || s.target === 'none') {
       out.push(at(0, 0, 0, { ballId: 0 }));
       continue;
     }
@@ -181,9 +187,17 @@ function castOptions(ctx, m, spellIds, snaps, by) {
       if (s.effect === 'spawn_wall') {
         if (rolling) out.push(at(b.x + b.vx * 0.12, b.y + b.vy * 0.12, roll + Math.PI / 2));
         else out.push(at((b.x + p.x) / 2, (b.y + p.y) / 2, toPocket + Math.PI / 2));
+      } else if (s.effect === 'spawn_pocket') {
+        // Open it where one of yours will roll, or under the cue ball on their shot.
+        const t = b.owner === by ? 0.2 : 0.35;
+        if (b.owner !== 1 - by) out.push(at(b.x + b.vx * t, b.y + b.vy * t, 0));
+      } else if (s.effect === 'surface') {
+        if (b.owner !== by) out.push(at(b.x + b.vx * 0.15, b.y + b.vy * 0.15, 0)); // bog theirs down
       } else {
         const dir = b.owner === by ? toPocket : toPocket + Math.PI; // yours in, theirs (and the cue) away
-        if (s.params.mode === 'radial') out.push(at(b.x - Math.cos(dir) * 40, b.y - Math.sin(dir) * 40, 0));
+        const off = s.params.force < 0 ? 50 : -40; // pull from in front, push from behind
+        if (s.params.mode === 'radial') out.push(at(b.x + Math.cos(dir) * off, b.y + Math.sin(dir) * off, 0));
+        else if (s.params.mode === 'home') { if (b.owner === by) out.push(at(b.x, b.y, 0)); }
         else out.push(at(b.x, b.y, dir));
       }
     }

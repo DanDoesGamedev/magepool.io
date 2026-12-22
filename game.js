@@ -2,6 +2,7 @@
 // this file is input, screens and drawing.
 import { makeCtx, aimGuide, ballAt, triggerOf, FLAGS } from './src/sim.js';
 import { newMatch, playTurn, canCast } from './src/rules.js';
+import { pickDeck } from './src/decks-ui.js';
 import { planShot, planReaction } from './src/cpu.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
@@ -14,6 +15,7 @@ const SURFACE = Object.fromEntries(data.surfaces.map(s => [s.id, s]));
 const SPELL = Object.fromEntries(spells.map(s => [s.id, s]));
 const COL = { p: ['#f59e0b', '#c084fc'], cue: '#f4f1e8', felt: '#0d4632', feltEdge: '#0a3726', rail: '#3a2417', railEdge: '#24160d', pocket: '#020409' };
 const RAIL = 30;
+const NO_AIM = new Set(['cue', 'none']); // spells with nothing to point at
 
 const $ = id => document.getElementById(id);
 const canvas = $('game'), g = canvas.getContext('2d');
@@ -23,6 +25,7 @@ const S = {
   mode: null,          // 'hotseat' | 'cpu' | 'watch' (CPU vs CPU attract mode)
   diff: null,          // difficulty row (cpu mode)
   match: null,
+  decks: null,         // [{name, deck}] for each mage
   phase: 'title',      // title | aim | think | cover | pick | target | play | result | over
   shot: null,          // {angle, power}
   casts: [null, null], // secret picks this turn, by player
@@ -37,7 +40,8 @@ const S = {
 const name = i => (S.mode === 'cpu' ? (i === 0 ? 'You' : 'CPU') : S.mode === 'watch' ? `CPU ${i + 1}` : `P${i + 1}`);
 const isCpu = i => S.mode === 'watch' || (S.mode === 'cpu' && i === 1);
 const WATCH_DIFF = 'medium';
-const WATCH_FIRST_SEED = 3; // first Watch after load replays a vetted opening where both CPUs cast (carousel capture)
+const WATCH_FIRST_DECKS = ['storm', 'ember'];
+const WATCH_FIRST_SEED = 4; // first Watch after load replays a vetted opening where both CPUs cast (carousel capture)
 let watchedOnce = false;
 let gen = 0; // bumped on new match / back to title, so stale CPU replies and timers are dropped
 const later = (ms, fn) => { const g0 = gen; setTimeout(() => gen === g0 && fn(), ms); };
@@ -56,13 +60,26 @@ function cpu(kind) {
 }
 
 // ---------------------------------------------------------------- turn flow
-function startMatch(mode) {
+const randomDeck = () => { const d = data.decks[Math.floor(Math.random() * data.decks.length)]; return { name: d.name, deck: d.id }; };
+
+/** Deck choices, then the match. Back returns to the title. */
+async function chooseDecks(mode) {
+  const ask = (who, i, go) => pickDeck({ data, who, colour: COL.p[i], slot: `${mode}${i}`, go, when });
+  show('title', false);
+  const first = await ask(mode === 'cpu' ? 'You' : 'P1', 0, mode === 'cpu' ? 'Start duel' : 'Next: P2');
+  const second = first && (mode === 'cpu' ? randomDeck() : await ask('P2', 1, 'Start match'));
+  if (!first || !second) return show('title', true);
+  startMatch(mode, [first, second]);
+}
+
+function startMatch(mode, decks) {
   gen++;
   S.mode = mode;
+  S.decks = decks;
   S.diff = mode === 'cpu' ? difficulties[+$('diff').value] : mode === 'watch' ? difficulties.find(d => d.id === WATCH_DIFF) : null;
   const fixed = mode === 'watch' && !watchedOnce;
   if (mode === 'watch') watchedOnce = true;
-  S.match = newMatch(data, { seed: fixed ? WATCH_FIRST_SEED : (Date.now() % 2147483647) | 0 });
+  S.match = newMatch(data, { decks: decks.map(d => d.deck), seed: fixed ? WATCH_FIRST_SEED : (Date.now() % 2147483647) | 0 });
   show('title', false); show('over', false);
   $('hud').classList.remove('hidden'); $('panel').classList.remove('hidden');
   beginTurn();
@@ -136,13 +153,13 @@ function pick(i) {
 
 function chooseSpell(id) {
   S.phase = 'target'; S.spell = id;
-  S.target = SPELL[id].target === 'cue' ? { x: 0, y: 0, angle: 0, ballId: 0 } : null; // enchantments need no aiming
+  S.target = NO_AIM.has(SPELL[id].target) ? { x: 0, y: 0, angle: 0, ballId: 0 } : null; // enchantments need no aiming
   targetUi();
 }
 
 function targetUi() {
   const sp = SPELL[S.spell];
-  const how = sp.target === 'cue' ? '' : sp.target === 'ball' ? 'Tap a ball.' : (sp.effect === 'spawn_wall' || sp.params.mode === 'directional' ? 'Tap a spot, drag to turn it.' : 'Tap a spot.');
+  const how = NO_AIM.has(sp.target) ? '' : sp.target === 'ball' ? 'Tap a ball.' : (sp.effect === 'spawn_wall' || sp.params.mode === 'directional' ? 'Tap a spot, drag to turn it.' : 'Tap a spot.');
   ui(`<b>${sp.name}</b> (${when(sp)}): ${sp.text} ${how}`,
     [btn('Back', () => pick(S.picker), 'quiet'), btn('Cast', () => commit({ spell: S.spell, ...S.target }), 'go', !S.target)],
     S.match.players[S.picker].hand, S.spell);
@@ -167,7 +184,8 @@ function finishPlay() {
   S.lastResult = result;
   const bits = [];
   const fizzled = by => result.events.some(e => e.type === 'fizzle' && e.by === by);
-  result.casts.forEach(c => c && bits.push(`${name(c.by)} cast <b>${SPELL[c.spell].name}</b>${fizzled(c.by) ? ' (fizzled)' : ''}`));
+  const countered = by => result.events.some(e => e.type === 'countered' && e.by === by);
+  result.casts.forEach(c => c && bits.push(`${name(c.by)} cast <b>${SPELL[c.spell].name}</b>${countered(c.by) ? ' (countered)' : fizzled(c.by) ? ' (fizzled)' : ''}`));
   [0, 1].forEach(i => result.gained[i] && bits.push(`${name(i)} +${result.gained[i]}`));
   if (result.scratch) bits.push('cue ball potted, back to the spot');
   if (!bits.length) bits.push('No spells, nothing potted');
@@ -230,7 +248,7 @@ function hud() {
     el.innerHTML = i === 0 ? `${HAT}<span class="name">${name(i)}</span><span class="pips">${pips}</span>`
       : `<span class="pips">${pips}</span><span class="name">${name(i)}</span>${HAT}`;
   });
-  $('status').textContent = S.mode === 'cpu' ? S.diff.name : S.mode === 'watch' ? `Watching · ${S.diff.name}` : `Shot ${S.match.turn}`;
+  $('status').textContent = S.mode === 'cpu' ? `${S.diff.name} · ${S.decks[1].name}` : S.mode === 'watch' ? `Watching · ${S.diff.name}` : `Shot ${S.match.turn}`;
 }
 
 // ---------------------------------------------------------------- view transform
@@ -256,7 +274,7 @@ canvas.addEventListener('pointerdown', e => {
   if (S.phase === 'aim') { S.drag = { start: w, moved: false }; canvas.setPointerCapture(e.pointerId); }
   else if (S.phase === 'target') {
     const sp = SPELL[S.spell];
-    if (sp.target === 'cue') return;
+    if (NO_AIM.has(sp.target)) return;
     if (sp.target === 'ball') {
       const id = ballAt(S.match.balls, w.x, w.y, tun.target_snap);
       if (id !== null) { const b = S.match.balls[id]; S.target = { ballId: id, x: b.x, y: b.y, angle: 0 }; targetUi(); }
@@ -307,19 +325,20 @@ function draw(now) {
 
   drawTable();
   let balls = S.match ? S.match.balls.map(b => [b.x, b.y, b.r, b.potted ? FLAGS.POTTED : 0]) : titleBalls();
-  let walls = [], zones = S.match ? S.match.zones : [];
+  let walls = [], rifts = [], zones = S.match ? S.match.zones : [];
 
   if (S.phase === 'play') {
     const P = S.play, r = P.result;
     P.t += dt * playSpeed(r, P.t);
     const f = r.frames[Math.min(r.frames.length - 1, Math.floor(P.t * tun.sim_hz / tun.record_every))];
-    balls = f.b; walls = f.w; zones = f.z;
+    balls = f.b; walls = f.w; zones = f.z; rifts = f.p;
     if (P.t >= r.duration) { P.t = r.duration; finishPlay(); }
   }
 
   zones.forEach(drawZone);
+  for (const [x, y, r] of rifts) { g.fillStyle = COL.pocket; circle(x, y, r); g.fill(); ring(x, y, r + 2, SPELL.rift.colour, 4); }
   for (const w of walls) {
-    g.strokeStyle = SPELL.ice_wall.colour; g.lineCap = 'round';
+    g.strokeStyle = SPELL[w[4]].colour; g.lineCap = 'round';
     g.lineWidth = tun.wall_thickness + 6; g.globalAlpha = 0.25; line(w[0], w[1], w[2], w[3]);
     g.lineWidth = tun.wall_thickness; g.globalAlpha = 1; line(w[0], w[1], w[2], w[3]);
   }
@@ -402,6 +421,7 @@ function drawAim() {
 
 function drawTarget(sp, t) {
   g.strokeStyle = sp.colour; g.fillStyle = sp.colour; g.lineWidth = 3;
+  if (sp.target === 'none') return;
   if (sp.target === 'cue') { const c = S.match.balls[0]; ring(c.x, c.y, T.ball_radius + 7, sp.colour, 3); return; }
   if (sp.target === 'ball') { ring(t.x, t.y, T.ball_radius + 8, sp.colour, 3); return; }
   if (sp.effect === 'spawn_wall') {
@@ -409,8 +429,9 @@ function drawTarget(sp, t) {
     g.globalAlpha = 0.7; g.lineWidth = tun.wall_thickness; g.lineCap = 'round';
     line(t.x - ca * h, t.y - sa * h, t.x + ca * h, t.y + sa * h); g.globalAlpha = 1; return;
   }
-  g.globalAlpha = 0.15; circle(t.x, t.y, sp.params.radius); g.fill(); g.globalAlpha = 1;
-  ring(t.x, t.y, sp.params.radius, sp.colour, 2);
+  const reach = sp.params.radius || sp.surface.radius;
+  g.globalAlpha = 0.15; circle(t.x, t.y, reach); g.fill(); g.globalAlpha = 1;
+  ring(t.x, t.y, reach, sp.colour, 2);
   if (sp.params.mode === 'directional') arrow(t.x, t.y, t.angle, 90);
 }
 
@@ -420,11 +441,13 @@ function drawReveal(r, t) {
     if ((e.type !== 'cast' && e.type !== 'fizzle') || since < 0 || since > 1.6) continue;
     g.globalAlpha = since < 1.2 ? 1 : 1 - (since - 1.2) / 0.4;
     const sp = SPELL[e.spell];
-    if (sp.effect === 'impulse') {
+    if (sp.target === 'point' && sp.effect === 'impulse') {
       ring(e.x, e.y, sp.params.radius * Math.min(1, since * 4), sp.colour, 3);
       if (sp.params.mode === 'directional') { g.strokeStyle = sp.colour; arrow(e.x, e.y, e.angle, 90); }
     }
-    label(e.x, e.y - 34, `${sp.glyph} ${sp.name}${e.type === 'fizzle' ? ' (fizzled)' : ''}`, COL.p[e.by]);
+    // Spells with no spot of their own are named beside the cue ball's side of the table.
+    const [lx, ly] = sp.target === 'none' ? [T.width / 2, e.by === 0 ? T.height - 40 : 40] : [e.x, e.y - 34];
+    label(lx, ly, `${sp.glyph} ${sp.name}${e.type === 'fizzle' ? ' (fizzled)' : ''}`, COL.p[e.by]);
   }
   g.globalAlpha = 1;
 }
@@ -463,10 +486,10 @@ $('diffTicks').innerHTML = difficulties.map(d => `<span>${d.name}</span>`).join(
 const syncDiff = () => { $('diffName').textContent = difficulties[+diffInput.value].name; };
 diffInput.max = String(difficulties.length - 1);
 diffInput.addEventListener('input', syncDiff); syncDiff();
-$('playHotseat').onclick = () => startMatch('hotseat');
-$('playCpu').onclick = () => startMatch('cpu');
-$('rematch').onclick = () => startMatch(S.mode);
-$('watch').onclick = () => startMatch('watch');
+$('playHotseat').onclick = () => chooseDecks('hotseat');
+$('playCpu').onclick = () => chooseDecks('cpu');
+$('rematch').onclick = () => startMatch(S.mode, S.decks);
+$('watch').onclick = () => startMatch('watch', watchedOnce ? [randomDeck(), randomDeck()] : WATCH_FIRST_DECKS.map(d => ({ name: d, deck: d })));
 $('toTitle').onclick = toTitle;
 function toTitle() {
   gen++;

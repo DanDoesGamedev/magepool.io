@@ -8,10 +8,14 @@ const zero = () => Object.fromEntries(data.spells.map(s => [s.id, 0]));
 
 /** Play games [from, to) between two difficulties; seeds and who breaks follow the game number. */
 export function playGames({ from, to, d1, d2 }) {
+  const D = data.decks.map(d => d.id);
   const diffs = [d1, d2].map(id => data.difficulties.find(d => d.id === id));
-  const st = { games: 0, wins: [0, 0], breakerWins: 0, turns: 0, thinkMs: 0, maxThinkMs: 0, held: zero(), cast: zero(), fizzled: zero(), passes: 0, decisions: 0, spellChanged: 0 };
+  const st = { games: 0, wins: [0, 0], breakerWins: 0, deckGames: Object.fromEntries(D.map(d => [d, 0])), deckWins: Object.fromEntries(D.map(d => [d, 0])), turns: 0, thinkMs: 0, maxThinkMs: 0, held: zero(), cast: zero(), fizzled: zero(), passes: 0, decisions: 0, spellChanged: 0 };
   for (let g = from; g < to; g++) {
-    let m = newMatch(data, { seed: 1000 + g });
+    // Every deck meets every other; mirror matches are skipped (they say nothing about decks).
+    const a = (g >> 1) % D.length, b = (a + 1 + (g >> 3) % (D.length - 1)) % D.length;
+    const decks = [D[a], D[b]];
+    let m = newMatch(data, { seed: 1000 + g, decks });
     m.shooter = g % 2; // alternate who breaks
     while (m.winner === null && m.turn < 80) {
       const s = m.shooter, o = 1 - s;
@@ -36,6 +40,7 @@ export function playGames({ from, to, d1, d2 }) {
       m = match;
     }
     st.games++;
+    decks.forEach((d, i) => { st.deckGames[d]++; if (m.winner === i) st.deckWins[d]++; });
     if (m.winner !== null) { st.wins[m.winner]++; if (m.winner === g % 2) st.breakerWins++; }
   }
   return st;
@@ -61,6 +66,8 @@ export function report(st, title) {
     `| CPU think time (both picks) avg / max | ${(st.thinkMs / st.turns).toFixed(0)} / ${st.maxThinkMs.toFixed(0)} ms |`,
     '\n| Spell | Held (castable) | Cast | Cast when held | Fizzled |\n|---|---|---|---|---|',
     ...data.spells.map(s => `| ${s.name} | ${st.held[s.id]} | ${st.cast[s.id]} | ${pct(st.cast[s.id], st.held[s.id])} | ${pct(st.fizzled[s.id], st.cast[s.id])} |`),
+    '\n| Deck | Games | Won |\n|---|---|---|',
+    ...data.decks.map(d => `| ${d.name} | ${st.deckGames[d.id]} | ${pct(st.deckWins[d.id], st.deckGames[d.id])} |`),
   ];
   return rows.join('\n');
 }
