@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.mjs",
+    "test:balance": "node --test test/balance/balance.test.mjs",
     "balance": "node scripts/balance.mjs"
   }
 }

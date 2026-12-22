@@ -2,12 +2,26 @@
 import { data } from '../test/data.mjs';
 import { newMatch, playTurn, canCast } from '../src/rules.js';
 import { planShot, planReaction } from '../src/cpu.js';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { availableParallelism } from 'node:os';
 
 const SPELL = Object.fromEntries(data.spells.map(s => [s.id, s]));
 const zero = () => Object.fromEntries(data.spells.map(s => [s.id, 0]));
 
-/** Play games [from, to) between two difficulties; seeds and who breaks follow the game number. */
-export function playGames({ from, to, d1, d2 }) {
+/**
+ * Play n games between two difficulties, split across CPU cores. Same input, same result (think time aside).
+ * @param opts.mute  a player who never casts, to measure what spells are worth
+ */
+export async function run(n, d1, d2, { mute = null } = {}) {
+  const cores = Math.min(n, availableParallelism());
+  return merge(await Promise.all(Array.from({ length: cores }, (_, k) => new Promise((res, rej) => {
+    const from = Math.floor(k * n / cores), to = Math.floor((k + 1) * n / cores);
+    new Worker(new URL(import.meta.url), { workerData: { balance: { from, to, d1, d2, mute } } }).on('message', res).on('error', rej);
+  }))));
+}
+
+/** Games [from, to): seeds, decks and who breaks follow the game number. */
+function playGames({ from, to, d1, d2, mute }) {
   const D = data.decks.map(d => d.id);
   const diffs = [d1, d2].map(id => data.difficulties.find(d => d.id === id));
   const st = { games: 0, wins: [0, 0], breakerWins: 0, deckGames: Object.fromEntries(D.map(d => [d, 0])), deckWins: Object.fromEntries(D.map(d => [d, 0])), turns: 0, thinkMs: 0, maxThinkMs: 0, held: zero(), cast: zero(), fizzled: zero(), passes: 0, decisions: 0, spellChanged: 0 };
@@ -26,6 +40,7 @@ export function playGames({ from, to, d1, d2 }) {
       st.thinkMs += ms; st.maxThinkMs = Math.max(st.maxThinkMs, ms);
 
       const casts = []; casts[s] = plan.cast; casts[o] = react;
+      if (mute !== null) casts[mute] = null;
       for (const i of [0, 1]) {
         st.decisions++;
         for (const h of new Set(m.players[i].hand)) if (canCast(SPELL[h], i === s)) st.held[h]++;
@@ -46,7 +61,7 @@ export function playGames({ from, to, d1, d2 }) {
   return st;
 }
 
-export function merge(parts) {
+function merge(parts) {
   const add = (a, b) => (typeof a === 'number' ? a + b : Object.fromEntries(Object.keys(a).map(k => [k, add(a[k], b[k])])));
   const out = parts.reduce(add);
   out.maxThinkMs = Math.max(...parts.map(p => p.maxThinkMs));
@@ -71,3 +86,5 @@ export function report(st, title) {
   ];
   return rows.join('\n');
 }
+
+if (!isMainThread && workerData?.balance) parentPort.postMessage(playGames(workerData.balance));
