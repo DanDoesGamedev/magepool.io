@@ -63,6 +63,25 @@ test('anchor stops a rolling ball dead', () => {
   assert.ok(!potted(res, 1));
 });
 
+test('counterspell cancels the other spell, but not a shot enchantment', () => {
+  const wall = cast('ice_wall', { x: 500, y: 90, angle: 0 }), no = cast('counterspell', { by: 1 });
+  assert.ok(potted(runShot(ctx, LANE(), LANE_SHOT, [wall, no]), 1), 'the wall never appears');
+  const res = runShot(ctx, LANE(), LANE_SHOT, [cast('heavy_cue'), no]);
+  assert.ok(res.events.some(e => e.type === 'cast' && e.spell === 'heavy_cue'));
+  assert.ok(res.events.some(e => e.type === 'fizzle' && e.spell === 'counterspell'));
+});
+
+test('a rift swallows a rolling ball but not one at rest', () => {
+  const c = timed('rift', AT(0));
+  assert.ok(potted(runShot(c, LANE(), { ...LANE_SHOT, power: 0.2 }, [cast('rift', { x: 500, y: 200 })]), 1));
+  assert.ok(!potted(runShot(c, setup([200, 450], [500, 250]), { angle: Math.PI, power: 0.05 }, [cast('rift', { x: 500, y: 250 })]), 1));
+});
+
+test('beckon rolls a resting ball into its closest pocket', () => {
+  const c = timed('beckon', AT(0)), away = { angle: Math.PI, power: 0.05 };
+  assert.ok(potted(runShot(c, setup([200, 450], [540, 90]), away, [cast('beckon', { x: 540, y: 90 })]), 1));
+});
+
 test('levitate lets the cue pass under a ball', () => {
   const shot = { angle: 0, power: 0.5 };
   const base = runShot(ctx, setup([100, 250], [900, 250]), shot, []);
@@ -189,4 +208,15 @@ test('fireball burns off slick ice under it', () => {
   const ice = { kind: 'slick', x: 300, y: 90, r: 60, turns: 3 };
   const res = runShot(ctx, LANE(), LANE_SHOT, [cast('fireball', { x: 300, y: 90 })], { zones: [ice] });
   assert.ok(!res.zones.some(z => z.kind === 'slick'));
+});
+
+test('counters hold: anchor beats fireball, levitate and gust; levitate beats ice wall', () => {
+  const still = casts => { const r = runShot(ctx, setup([500, 450], [500, 280]), { angle: UP, power: 0.25 }, casts); return r.events.filter(e => e.type === 'pot' && e.ballId === 1).length === 0; };
+  const pin = cast('anchor', { by: 1, ballId: 1 });
+  assert.ok(!still([]), 'the plain shot pots it');
+  for (const s of ['fireball', 'gust']) assert.ok(still([cast(s, { x: 500, y: 300, angle: UP }), pin]), s);
+  const c = timed('levitate', { on: 'contact', delay: 0.02 });
+  const wall = cast('ice_wall', { by: 1, x: 500, y: 150, angle: 0 });
+  assert.ok(!potted(runShot(c, LANE(), LANE_SHOT, [wall]), 1));
+  assert.ok(potted(runShot(c, LANE(), LANE_SHOT, [cast('levitate', { ballId: 1 }), wall]), 1));
 });

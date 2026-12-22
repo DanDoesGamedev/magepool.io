@@ -1,4 +1,5 @@
 [
   { "id": "slick", "name": "Slick ice", "drag": 0.2, "colour": "#7dd3fc" },
-  { "id": "sticky", "name": "Scorched felt", "drag": 4, "colour": "#fb7185" }
+  { "id": "sticky", "name": "Scorched felt", "drag": 4, "colour": "#fb7185" },
+  { "id": "mud", "name": "Mud", "drag": 7, "colour": "#d6a35c" }
 ]

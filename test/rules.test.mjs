@@ -122,3 +122,20 @@ test('surfaces last surface_turns turns, then fade', () => {
 test('every surface a spell leaves exists in surfaces.json', () => {
   for (const s of data.spells) if (s.surface) assert.ok(data.surfaces.some(x => x.id === s.surface.kind), s.id);
 });
+
+test('there are 15 spells, and every deck is 6 different real ones', () => {
+  assert.equal(data.spells.length, 15);
+  const ids = new Set(data.spells.map(s => s.id));
+  for (const d of data.decks) {
+    assert.equal(new Set(d.spells).size, data.tunables.deck_size, d.id);
+    assert.ok(d.spells.every(s => ids.has(s)), d.id);
+  }
+  const used = new Set(data.decks.flatMap(d => d.spells));
+  assert.deepEqual([...ids].filter(i => !used.has(i)), [], 'every spell is in some deck');
+});
+
+test('a match can use a built deck', () => {
+  const built = ['gust', 'fireball', 'rift', 'beckon', 'phase', 'magnet'];
+  const p = newMatch(data, { decks: ['frost', built] }).players[1];
+  assert.deepEqual([...p.hand, ...p.deck].sort(), built.slice().sort());
+});

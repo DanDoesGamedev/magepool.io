@@ -3,7 +3,7 @@
 // and (later) two browsers can each run the shot themselves.
 //
 // Spells reach the sim only through effect hooks, picked by spells.json `effect`:
-//   spawn_wall · impulse · freeze · lift · scale · phase · seek
+//   spawn_wall · impulse · freeze · lift · scale · phase · seek · spawn_pocket · counter · surface
 //
 // When a spell goes off is data too, `trigger: { on, delay }`:
 //   delay    `delay` seconds after the strike
@@ -68,6 +68,7 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
   if (!cue.potted) { cue.vx = Math.cos(shot.angle) * speed; cue.vy = Math.sin(shot.angle) * speed; }
 
   const walls = [];
+  const rifts = []; // pockets that spells open for a while
   const events = [];
   const potted = [];
   const frames = opts.record ? [] : null;
@@ -77,6 +78,11 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
     .sort((a, b) => a.s.order - b.s.order || a.i - b.i);
 
   // Each cast waits for its own moment: `at` is set now for timers, at first contact for the rest.
+  const pot = (b, t) => {
+    b.potted = true; b.vx = 0; b.vy = 0; b.frozenUntil = -1;
+    potted.push({ id: b.id, owner: b.owner, t });
+    events.push({ t, type: 'pot', ballId: b.id, owner: b.owner, x: b.x, y: b.y });
+  };
   const pending = order.map(o => {
     const trig = triggerOf(tun, o.s);
     return { ...o, wait: trig.delay, at: trig.on === 'contact' ? null : trig.delay };
@@ -96,8 +102,9 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
       if (at === null || t < at) continue;
       pending.splice(i--, 1);
       settle = 20;
+      if (s.effect === 'counter' && !c.probe) { counter(c, s, pending, t, events); continue; }
       if (c.probe) { snaps[c.spell] = balls.map(b => ({ id: b.id, owner: b.owner, x: b.x, y: b.y, vx: b.vx, vy: b.vy, potted: b.potted })); continue; }
-      effectsEnd = Math.max(effectsEnd, applySpell(c, s, balls, walls, t, R, events));
+      effectsEnd = Math.max(effectsEnd, applySpell(c, s, balls, walls, rifts, table.pockets, t, R, events));
       zones = applySurface(c, s, zones, tun, events);
     }
 
@@ -110,9 +117,9 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
     }
     const all = settle > 0;
     if (all) settle--;
-    for (let i = walls.length - 1; i >= 0; i--) if (t >= walls[i].until) walls.splice(i, 1);
+    for (const list of [walls, rifts]) for (let i = list.length - 1; i >= 0; i--) if (t >= list[i].until) list.splice(i, 1);
 
-    if (frames && step % tun.record_every === 0) frames.push(frame(t, balls, walls, R, zones));
+    if (frames && step % tun.record_every === 0) frames.push(frame(t, balls, walls, R, zones, rifts));
 
     // 3. Move + slow down.
     for (const b of balls) {
@@ -139,11 +146,13 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
       for (const p of table.pockets) {
         const dx = b.x - p.x, dy = b.y - p.y, r = p.r * wide;
         if (dx * dx + dy * dy < r * r) {
-          b.potted = true; b.vx = 0; b.vy = 0; b.frozenUntil = -1;
-          potted.push({ id: b.id, owner: b.owner, t });
-          events.push({ t, type: 'pot', ballId: b.id, owner: b.owner });
+          pot(b, t);
           break;
         }
+      }
+      // Rifts only take rolling balls, so opening one under a ball at rest isn't a free pot.
+      if (rifts.length && !b.potted && (b.vx !== 0 || b.vy !== 0) && wide > 0) {
+        for (const p of rifts) if (dist2(p, b) < p.r * p.r) { pot(b, t); break; }
       }
     }
 
@@ -219,7 +228,7 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
       // Nothing left moving: running effects end now rather than keep everyone waiting.
       effectsEnd = t;
       for (const b of balls) for (const k of ['frozenUntil', 'liftedUntil', 'shrunkUntil']) if (b[k] > t) b[k] = t;
-      for (const w of walls) if (w.until > t) w.until = t;
+      for (const w of [...walls, ...rifts]) if (w.until > t) w.until = t;
       settle = 20;
     }
   }
@@ -227,7 +236,7 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
   for (const { c, s } of pending) {
     if (!c.probe) events.push({ t, type: 'fizzle', by: c.by, spell: s.id, x: c.x, y: c.y, angle: c.angle, ballId: c.ballId });
   }
-  if (frames) frames.push(frame(t, balls, walls, R, zones));
+  if (frames) frames.push(frame(t, balls, walls, R, zones, rifts));
 
   return {
     balls: balls.map(b => ({ id: b.id, owner: b.owner, x: b.x, y: b.y, r: R, potted: b.potted })),
@@ -241,7 +250,16 @@ export function triggerOf(tun, s) {
   return { on, delay: on === 'strike' ? 0 : s.trigger?.delay ?? (on === 'contact' ? 0 : tun.spell_delay) };
 }
 
-function applySpell(c, s, balls, walls, t, R, events) {
+/** Cancel the other mage's spell if it hasn't gone off yet. The timing is what lets shot enchantments through. */
+function counter(c, s, pending, t, events) {
+  const i = pending.findIndex(p => p.c.by !== c.by && !p.c.probe);
+  const ev = { t, by: c.by, spell: s.id };
+  if (i < 0) { events.push({ ...ev, type: 'fizzle' }); return; }
+  const [hit] = pending.splice(i, 1);
+  events.push({ ...ev, type: 'cast' }, { t, type: 'countered', by: hit.c.by, spell: hit.s.id });
+}
+
+function applySpell(c, s, balls, walls, rifts, pockets, t, R, events) {
   const P = s.params || {};
   const until = t + (s.duration || 0);
   const ev = { t, type: 'cast', by: c.by, spell: s.id, x: c.x, y: c.y, angle: c.angle, ballId: c.ballId };
@@ -264,7 +282,9 @@ function applySpell(c, s, balls, walls, t, R, events) {
 
   if (s.effect === 'spawn_wall') {
     const h = P.length / 2, ca = Math.cos(c.angle), sa = Math.sin(c.angle);
-    walls.push({ x1: c.x - ca * h, y1: c.y - sa * h, x2: c.x + ca * h, y2: c.y + sa * h, bounce: P.bounce, until, by: c.by });
+    walls.push({ x1: c.x - ca * h, y1: c.y - sa * h, x2: c.x + ca * h, y2: c.y + sa * h, bounce: P.bounce, until, spell: s.id });
+  } else if (s.effect === 'spawn_pocket') {
+    rifts.push({ x: c.x, y: c.y, r: P.radius, until });
   } else if (s.effect === 'impulse') {
     for (const b of balls) {
       if (b.potted || b.frozenUntil >= 0) continue;
@@ -274,6 +294,9 @@ function applySpell(c, s, balls, walls, t, R, events) {
       if (P.mode === 'radial') {
         ux = d === 0 ? 1 : dx / d; uy = d === 0 ? 0 : dy / d;
         mag = P.force * (1 - d / P.radius);
+      } else if (P.mode === 'home') { // each ball toward its own closest pocket
+        const p = nearestPocket(pockets, b), px = p.x - b.x, py = p.y - b.y, pd = Math.sqrt(px * px + py * py) || 1;
+        ux = px / pd; uy = py / pd; mag = P.force;
       } else {
         ux = Math.cos(c.angle); uy = Math.sin(c.angle);
         mag = P.force;
@@ -290,6 +313,8 @@ function applySpell(c, s, balls, walls, t, R, events) {
   events.push(ev);
   return until;
 }
+
+const nearestPocket = (pockets, b) => pockets.reduce((a, p) => (dist2(p, b) < dist2(a, b) ? p : a));
 
 /** The pocket closest to dead ahead of a rolling ball. */
 function pocketAhead(pockets, b) {
@@ -328,15 +353,16 @@ function closestOnSegment(w, px, py) {
   return [w.x1 + ex * k, w.y1 + ey * k];
 }
 
-function frame(t, balls, walls, R, zones) {
+function frame(t, balls, walls, R, zones, rifts) {
   return {
     t,
     b: balls.map(b => [b.x, b.y, b.r,
       (b.potted ? FLAG_POTTED : 0) | (b.liftedUntil >= 0 ? FLAG_LIFTED : 0) |
       (b.frozenUntil >= 0 ? FLAG_FROZEN : 0) | (b.shrunkUntil >= 0 ? (b.r < R ? FLAG_SHRUNK : FLAG_HEAVY) : 0) |
       (b.ghostTo !== -9 ? FLAG_GHOST : 0) | (b.seeker || b.seekUntil >= 0 ? FLAG_SEEK : 0)]),
-    w: walls.map(w => [w.x1, w.y1, w.x2, w.y2]),
+    w: walls.map(w => [w.x1, w.y1, w.x2, w.y2, w.spell]),
     z: zones,
+    p: rifts.map(p => [p.x, p.y, p.r]),
   };
 }
 
