@@ -1,0 +1,35 @@
+[
+  {
+    "id": "aim", "title": "Pot a ball",
+    "text": "Drag back from anywhere, like a slingshot, then let go and lock the shot. Pot your amber ball.",
+    "retry": "Line the dotted path up with the ball so it rolls into the corner pocket.",
+    "shooter": 0, "cue": [780, 132], "balls": { "1": [900, 60] }, "hand": [],
+    "goal": { "pot": 1 },
+    "solution": { "shot": { "angle": -0.5404, "power": 0.5 }, "cast": null }
+  },
+  {
+    "id": "cast", "title": "Cast a spell",
+    "text": "A lilac ball guards yours. Aim at the lilac ball, then cast Beckon on your amber one: when your cue ball hits, amber rolls to its closest pocket.",
+    "retry": "Pick Beckon, tap right on your amber ball, and make sure your cue ball hits the lilac one.",
+    "shooter": 0, "cue": [500, 250], "balls": { "1": [960, 90], "2": [800, 150] }, "hand": ["beckon"],
+    "goal": { "pot": 1 },
+    "solution": { "shot": { "angle": -0.3217, "power": 0.3 }, "cast": { "spell": "beckon", "x": 960, "y": 90, "angle": 0, "ballId": null } }
+  },
+  {
+    "id": "enchant", "title": "Enchant your shot",
+    "text": "A lilac ball blocks the way. Aim straight through it, lock, then cast Phase: your cue ball passes through their balls.",
+    "retry": "Aim at your amber ball as if the lilac one wasn't there, then cast Phase.",
+    "shooter": 0, "cue": [600, 260], "balls": { "1": [900, 440], "2": [744, 360] }, "hand": ["phase"],
+    "goal": { "pot": 1 },
+    "solution": { "shot": { "angle": 0.5404, "power": 0.5 }, "cast": { "spell": "phase", "x": 0, "y": 0, "angle": 0, "ballId": 0 } }
+  },
+  {
+    "id": "defend", "title": "Stop your rival",
+    "text": "Now they shoot, and you can't see their aim. Their lilac ball sits by the corner pocket. Cast something to keep it out.",
+    "retry": "Try Anchor: tap the lilac ball to pin it in place.",
+    "shooter": 1, "cue": [700, 180], "balls": { "2": [900, 60], "5": [560, 400] }, "hand": ["anchor", "ice_wall"],
+    "goal": { "keep": 2 },
+    "foe": { "shot": { "angle": -0.5404, "power": 0.5 }, "cast": null },
+    "solution": { "shot": null, "cast": { "spell": "anchor", "x": 900, "y": 60, "angle": 0, "ballId": 2 } }
+  }
+]

@@ -74,6 +74,10 @@
     .mode h2 span { color: var(--c); font-size: 22px; }
     .mode p { margin: 0; color: var(--muted); }
     .mode .btn { align-self: flex-start; }
+    .learn { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; margin: 0 0 14px; padding: 12px 16px; background: #13203d; border-radius: 6px; }
+    .learn p { margin: 0; }
+    #coach { margin: 0 auto 8px; max-width: 640px; text-align: left; padding: 10px 14px; background: #13203d; border-radius: 6px; font-size: 15px; }
+    #coach b { display: block; }
     .format { border: 0; padding: 0; margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 0 22px; align-items: center; color: var(--muted); }
     .format legend { float: left; margin-right: 18px; padding: 0; color: var(--ink); font-weight: 650; }
     .format label { display: flex; gap: 8px; align-items: center; min-height: 44px; cursor: pointer; }
@@ -132,6 +136,7 @@
   </div>
 
   <div id="panel" class="hidden" data-ddgd-bottom-bar>
+    <div id="coach" class="hidden"></div>
     <div id="prompt"></div>
     <div class="hand" id="hand"></div>
     <div class="row" id="actions"></div>
@@ -141,6 +146,10 @@
     <div class="wrap">
       <h1>Mage <span class="p">Pool</span></h1>
       <p class="lede">Two wizards play pool. Every shot, both of you secretly pick a spell, and both go off mid-roll. First to pot 4 of your balls wins.</p>
+      <div class="learn hidden" id="learn">
+        <p><b>New here?</b> Learn in 4 short lessons, one shot each.</p>
+        <button class="btn go" id="learnGo">Play the tutorial</button>
+      </div>
       <fieldset class="format">
         <legend>Match</legend>
         <label><input type="radio" name="format" value="single" checked> <span><b>One frame</b></span></label>
@@ -170,6 +179,7 @@
       </div>
       <div class="links">
         <button class="btn quiet" id="watch">Watch two CPUs</button>
+        <button class="btn quiet" id="openTutorial">Tutorial</button>
         <button class="btn quiet" id="openRules">How to play</button>
         <button class="btn quiet" id="openAbout">About</button>
         <a class="ddgd-quit" href="/">Quit game</a>
@@ -262,7 +272,7 @@
     <ul>
       <li><b>Aim:</b> drag back from anywhere on the table, like a slingshot. Tap to point at a spot. Lock the shot.</li>
       <li><b>Cast:</b> both mages pick one spell in secret (or pass). The aim is secret too, so guess where the shot is going.</li>
-      <li><b>Resolve:</b> the cue strikes and each spell goes off at its own moment: a set time after the strike, or when the cue ball first hits something. No hit, no spell.</li>
+      <li><b>Resolve:</b> the cue strikes and each spell goes off at its own moment: a set time after the strike, or when the cue ball first hits a ball. No hit, no spell.</li>
       <li>Amber balls are P1's, lilac are P2's. A ball counts for its owner, whoever potted it.</li>
       <li><b>Shot enchantments</b> (Heavy Cue, Seeker, Phase) change your cue ball as you strike it, so you can only cast them on your own shot.</li>
       <li>You hold 3 spells from your deck of 6. Pick a themed deck or build your own. Cast spells are replaced. Shooter swaps every turn.</li>
