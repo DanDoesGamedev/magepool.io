@@ -11,6 +11,8 @@ test('settings start on their defaults and ignore saved values that no longer ex
   assert.equal(readSettings(rows, { sound: 0 }).sound, 0);
   assert.equal(readSettings(rows, { sound: 99 }).sound, 0.6);
   assert.doesNotThrow(() => readSettings(rows, null));
+  assert.equal(readSettings(rows, {}, true).effects, 'calm', 'less motion asked for');
+  assert.equal(readSettings(rows, { effects: 'full' }, true).effects, 'full', 'but a choice wins');
 });
 
 test('the pause menu can step through every option and back', () => {

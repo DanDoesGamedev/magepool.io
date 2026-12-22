@@ -78,10 +78,11 @@
     .learn p { margin: 0; }
     #coach { margin: 0 auto 8px; max-width: 640px; text-align: left; padding: 10px 14px; background: #13203d; border-radius: 6px; font-size: 15px; }
     #coach b { display: block; }
-    .wrap, .center, #panel, dialog { zoom: var(--text, 1); }
+    .wrap, .center, #panel > *, dialog { zoom: var(--text, 1); }
     .set { display: grid; gap: 8px; margin: 0 0 16px; }
     .set label { display: flex; justify-content: space-between; align-items: center; gap: 24px; min-height: 44px; }
     .set select { font: inherit; min-width: 130px; min-height: 44px; padding: 0 10px; color: var(--ink); background: #0b1224; border: 1px solid #5b6b93; border-radius: 4px; }
+    .links .ddgd-quit { margin: 0; }
     .format { border: 0; padding: 0; margin: 0 0 16px; display: flex; flex-wrap: wrap; gap: 0 22px; align-items: center; color: var(--muted); }
     .format legend { float: left; margin-right: 18px; padding: 0; color: var(--ink); font-weight: 650; }
     .format label { display: flex; gap: 8px; align-items: center; min-height: 44px; cursor: pointer; }
@@ -278,7 +279,7 @@
       <li><b>Aim:</b> drag back from anywhere on the table, like a slingshot. Tap to point at a spot. Lock the shot.</li>
       <li><b>Cast:</b> both mages pick one spell in secret (or pass). The aim is secret too, so guess where the shot is going.</li>
       <li><b>Resolve:</b> the cue strikes and each spell goes off at its own moment: a set time after the strike, or when the cue ball first hits a ball. No hit, no spell.</li>
-      <li>Amber balls are P1's, lilac are P2's. A ball counts for its owner, whoever potted it.</li>
+      <li>Solid amber balls are P1's, striped lilac are P2's. A ball counts for its owner, whoever potted it.</li>
       <li><b>Shot enchantments</b> (Heavy Cue, Seeker, Phase) change your cue ball as you strike it, so you can only cast them on your own shot.</li>
       <li>You hold 3 spells from your deck of 6. Pick a themed deck or build your own. Cast spells are replaced. Shooter swaps every turn.</li>
     </ul>
