@@ -17,7 +17,7 @@ export function planShot(data, m, diff) {
   const me = m.shooter, rng = { seed: (m.seed ^ (m.turn * 7919)) | 0 };
   const shots = shotCandidates(ctx, m, me, diff.shot_samples, rng);
 
-  const scored = shots.map(shot => ({ shot, score: score(ctx, m, me, runShot(ctx, m.balls, shot, [])) }));
+  const scored = shots.map(shot => ({ shot, score: score(ctx, m, me, runShot(ctx, m.balls, shot, [], { zones: m.zones })) }));
   const ranked = scored.slice().sort((a, b) => b.score - a.score).slice(0, diff.top_shots);
 
   let best = null;
@@ -36,7 +36,7 @@ export function planReaction(data, m, diff) {
   const ctx = makeCtx(data, m.tableId);
   const them = m.shooter, me = 1 - them, rng = { seed: (m.seed ^ (m.turn * 104729)) | 0 };
   const guesses = shotCandidates(ctx, m, them, Math.max(6, diff.shot_samples >> 1), rng)
-    .map(shot => ({ shot, score: score(ctx, m, them, runShot(ctx, m.balls, shot, [])) }))
+    .map(shot => ({ shot, score: score(ctx, m, them, runShot(ctx, m.balls, shot, [], { zones: m.zones })) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, diff.aim_guesses);
 
@@ -48,7 +48,7 @@ export function planReaction(data, m, diff) {
       if (!seen.has(key)) { seen.add(key); mine.push(c); }
     }
   }
-  return choose(mine, c => guesses.map(g => score(ctx, m, me, runShot(ctx, m.balls, g.shot, [null, c]))), diff, rng, ctx.tun.cpu_cast_margin).cast;
+  return choose(mine, c => guesses.map(g => score(ctx, m, me, runShot(ctx, m.balls, g.shot, [null, c], { zones: m.zones }))), diff, rng, ctx.tun.cpu_cast_margin).cast;
 }
 
 /** The best shot for each enchantment in hand, aimed with it in mind. */
@@ -62,7 +62,7 @@ function enchantedShots(ctx, m, me, scored, diff) {
     const cast = { spell: id, ballId: 0, x: 0, y: 0, angle: 0, by: me };
     const tries = from.slice(0, diff.enchant_shots).map(({ shot }) => ({ shot, cast }));
     const best = tries
-      .map(x => ({ ...x, score: score(ctx, m, me, runShot(ctx, m.balls, x.shot, [x.cast])) }))
+      .map(x => ({ ...x, score: score(ctx, m, me, runShot(ctx, m.balls, x.shot, [x.cast], { zones: m.zones })) }))
       .sort((a, b) => b.score - a.score)[0];
     if (best) out.push(best);
   }
@@ -83,7 +83,7 @@ function bestCast(ctx, m, me, shot, diff, rng, only = null) {
   // Judge casts on slightly mis-hit shots, or the CPU picks lucky chain reactions no hand could repeat.
   const wobble = Math.max(diff.aim_noise, ctx.tun.cpu_wobble);
   const tries = guesses.map((g, i) => ({ g, shot: { ...shot, angle: shot.angle + (i ? gauss(rng) * wobble : 0) } }));
-  return choose(mine, c => tries.map(t => score(ctx, m, me, runShot(ctx, m.balls, t.shot, [c, t.g]))), diff, rng, ctx.tun.cpu_cast_margin);
+  return choose(mine, c => tries.map(t => score(ctx, m, me, runShot(ctx, m.balls, t.shot, [c, t.g], { zones: m.zones }))), diff, rng, ctx.tun.cpu_cast_margin);
 }
 
 /** Pick the option with the best mix of average and worst case; a cast must beat passing by `margin`. Low spell_skill picks at random. */
@@ -101,7 +101,7 @@ function choose(options, scoresFor, diff, rng, margin) {
 
 /** Where the balls are at the moment each spell would go off (missing: it would fizzle). */
 const snapsFor = (ctx, m, shot, spellIds) =>
-  runShot(ctx, m.balls, shot, spellIds.map(spell => ({ spell, probe: true }))).snaps;
+  runShot(ctx, m.balls, shot, spellIds.map(spell => ({ spell, probe: true })), { zones: m.zones }).snaps;
 
 /** How good a shot result is for player `me`. Wins dominate, then balls, then leave. */
 function score(ctx, m, me, res) {

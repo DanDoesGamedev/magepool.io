@@ -1,10 +1,10 @@
 [
   {
     "id": "ice_wall", "name": "Ice Wall", "glyph": "❄",
-    "text": "A wall of ice appears where you tap. Drag to turn it.",
+    "text": "A wall of ice where you tap. Drag to turn it. Leaves the table slick.",
     "target": "point", "effect": "spawn_wall", "order": 1,
     "trigger": { "on": "delay", "delay": 0.2 },
-    "params": { "length": 100, "bounce": 0.9 }, "duration": 3.0,
+    "params": { "length": 100, "bounce": 0.9 }, "surface": { "kind": "slick", "radius": 70 }, "duration": 3.0,
     "colour": "#7dd3fc"
   },
   {
@@ -41,10 +41,10 @@
   },
   {
     "id": "fireball", "name": "Fireball", "glyph": "✹",
-    "text": "Blast balls away from the tap. Melts ice walls it touches.",
+    "text": "Blast balls away from the tap. Melts ice, and leaves scorched felt that drags.",
     "target": "point", "effect": "impulse", "order": 6,
     "trigger": { "on": "contact", "delay": 0.1 },
-    "params": { "mode": "radial", "radius": 100, "force": 400, "melts": true }, "duration": 0,
+    "params": { "mode": "radial", "radius": 100, "force": 400, "melts": true }, "surface": { "kind": "sticky", "radius": 55 }, "duration": 0,
     "colour": "#fb923c"
   },
   {

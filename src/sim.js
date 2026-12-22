@@ -24,7 +24,8 @@ export function newBalls(table) {
 export function makeCtx(data, tableId) {
   const table = data.tables.find(t => t.id === tableId) || data.tables[0];
   const spells = Object.fromEntries(data.spells.map(s => [s.id, s]));
-  return { tun: data.tunables, table, spells };
+  const surfaces = Object.fromEntries((data.surfaces || []).map(s => [s.id, s]));
+  return { tun: data.tunables, table, spells, surfaces };
 }
 
 /** A ball in motion. A class with every field set up front keeps the hot loop fast. */
@@ -47,13 +48,17 @@ class Ball {
  * @param shot   {angle (radians), power (0..1)}
  * @param casts  [{by, spell, x, y, angle, ballId}] in caster order (shooter first); nulls ignored.
  *               {spell, probe: true} casts nothing: it saves the balls at that spell's moment in `snaps`
- * @param opts   {record: true} keeps frames for playback
+ * @param opts   {record: true} keeps frames for playback;
+ *               {zones: [{kind, x, y, r, turns}]} surfaces already on the table. The result's `zones` adds this shot's
  */
 export function runShot(ctx, balls0, shot, casts, opts = {}) {
   const { tun, table, spells } = ctx;
   const dt = 1 / tun.sim_hz;
   const friction = Math.pow(tun.table_friction, 120 * dt);
   const decel = tun.rolling_decel * dt;
+  // Surfaces scale the drag: slick below 1, sticky above.
+  const drag = Object.fromEntries(Object.values(ctx.surfaces).map(s => [s.id, { friction: Math.pow(friction, s.drag), decel: decel * s.drag }]));
+  let zones = opts.zones || [];
   const R = table.ball_radius;
   const halfWall = tun.wall_thickness / 2;
 
@@ -93,6 +98,7 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
       settle = 20;
       if (c.probe) { snaps[c.spell] = balls.map(b => ({ id: b.id, owner: b.owner, x: b.x, y: b.y, vx: b.vx, vy: b.vy, potted: b.potted })); continue; }
       effectsEnd = Math.max(effectsEnd, applySpell(c, s, balls, walls, t, R, events));
+      zones = applySurface(c, s, zones, tun, events);
     }
 
     // 2. Effects running out.
@@ -106,7 +112,7 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
     if (all) settle--;
     for (let i = walls.length - 1; i >= 0; i--) if (t >= walls[i].until) walls.splice(i, 1);
 
-    if (frames && step % tun.record_every === 0) frames.push(frame(t, balls, walls, R));
+    if (frames && step % tun.record_every === 0) frames.push(frame(t, balls, walls, R, zones));
 
     // 3. Move + slow down.
     for (const b of balls) {
@@ -114,10 +120,15 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
       if (b.seekUntil >= 0) steer(b, b.seek.pocket, b.seek.turn * dt);
       b.x += b.vx * dt; b.y += b.vy * dt;
       if (b.glide) continue;
-      b.vx *= friction; b.vy *= friction;
+      let fr = friction, dc = decel;
+      for (let i = 0; i < zones.length; i++) {
+        const z = zones[i];
+        if (dist2(z, b) < z.r * z.r) { const d = drag[z.kind]; fr = d.friction; dc = d.decel; } // newest on top
+      }
+      b.vx *= fr; b.vy *= fr;
       const sp = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
       if (sp < tun.rest_speed) { b.vx = 0; b.vy = 0; }
-      else { const k = Math.max(0, sp - decel) / sp; b.vx *= k; b.vy *= k; }
+      else { const k = Math.max(0, sp - dc) / sp; b.vx *= k; b.vy *= k; }
     }
 
     // 4. Pockets (lifted balls float over them).
@@ -216,11 +227,11 @@ export function runShot(ctx, balls0, shot, casts, opts = {}) {
   for (const { c, s } of pending) {
     if (!c.probe) events.push({ t, type: 'fizzle', by: c.by, spell: s.id, x: c.x, y: c.y, angle: c.angle, ballId: c.ballId });
   }
-  if (frames) frames.push(frame(t, balls, walls, R));
+  if (frames) frames.push(frame(t, balls, walls, R, zones));
 
   return {
     balls: balls.map(b => ({ id: b.id, owner: b.owner, x: b.x, y: b.y, r: R, potted: b.potted })),
-    potted, events, frames, snaps, contactT, duration: t,
+    potted, events, frames, snaps, zones, contactT, duration: t,
   };
 }
 
@@ -300,6 +311,16 @@ function steer(b, p, max) {
   b.vx = vx * k; b.vy = vy * k;
 }
 
+/** Surfaces a spell leaves (`surface`) or burns off (`melts`). Returns a new list, so frames can share the old one. */
+function applySurface(c, s, zones, tun, events) {
+  if (events[events.length - 1].type === 'fizzle') return zones;
+  const reach = s.params?.radius || 0;
+  const kept = s.params?.melts ? zones.filter(z => z.kind !== 'slick' || dist2(z, c) > reach * reach) : zones;
+  if (!s.surface) return kept;
+  return [...kept, { kind: s.surface.kind, x: c.x, y: c.y, r: s.surface.radius, turns: s.surface.turns ?? tun.surface_turns }];
+}
+const dist2 = (a, b) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+
 function closestOnSegment(w, px, py) {
   const ex = w.x2 - w.x1, ey = w.y2 - w.y1;
   const L = ex * ex + ey * ey;
@@ -307,7 +328,7 @@ function closestOnSegment(w, px, py) {
   return [w.x1 + ex * k, w.y1 + ey * k];
 }
 
-function frame(t, balls, walls, R) {
+function frame(t, balls, walls, R, zones) {
   return {
     t,
     b: balls.map(b => [b.x, b.y, b.r,
@@ -315,6 +336,7 @@ function frame(t, balls, walls, R) {
       (b.frozenUntil >= 0 ? FLAG_FROZEN : 0) | (b.shrunkUntil >= 0 ? (b.r < R ? FLAG_SHRUNK : FLAG_HEAVY) : 0) |
       (b.ghostTo !== -9 ? FLAG_GHOST : 0) | (b.seeker || b.seekUntil >= 0 ? FLAG_SEEK : 0)]),
     w: walls.map(w => [w.x1, w.y1, w.x2, w.y2]),
+    z: zones,
   };
 }
 

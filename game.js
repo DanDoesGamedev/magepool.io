@@ -5,11 +5,12 @@ import { newMatch, playTurn, canCast } from './src/rules.js';
 import { planShot, planReaction } from './src/cpu.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
-const [tunables, spells, decks, tables, difficulties] =
-  await Promise.all(['tunables', 'spells', 'decks', 'tables', 'difficulties'].map(load));
-const data = { tunables, spells, decks, tables, difficulties };
+const FILES = ['tunables', 'spells', 'decks', 'tables', 'difficulties', 'surfaces'];
+const data = Object.fromEntries(await Promise.all(FILES.map(async f => [f, await load(f)])));
+const { tunables, spells, tables, difficulties } = data;
 const tun = tunables;
 const { table: T } = makeCtx(data, 'classic');
+const SURFACE = Object.fromEntries(data.surfaces.map(s => [s.id, s]));
 const SPELL = Object.fromEntries(spells.map(s => [s.id, s]));
 const COL = { p: ['#f59e0b', '#c084fc'], cue: '#f4f1e8', felt: '#0d4632', feltEdge: '#0a3726', rail: '#3a2417', railEdge: '#24160d', pocket: '#020409' };
 const RAIL = 30;
@@ -306,17 +307,17 @@ function draw(now) {
 
   drawTable();
   let balls = S.match ? S.match.balls.map(b => [b.x, b.y, b.r, b.potted ? FLAGS.POTTED : 0]) : titleBalls();
-  let walls = [];
+  let walls = [], zones = S.match ? S.match.zones : [];
 
   if (S.phase === 'play') {
     const P = S.play, r = P.result;
     P.t += dt * playSpeed(r, P.t);
     const f = r.frames[Math.min(r.frames.length - 1, Math.floor(P.t * tun.sim_hz / tun.record_every))];
-    balls = f.b; walls = f.w;
-    drawReveal(r, P.t);
+    balls = f.b; walls = f.w; zones = f.z;
     if (P.t >= r.duration) { P.t = r.duration; finishPlay(); }
   }
 
+  zones.forEach(drawZone);
   for (const w of walls) {
     g.strokeStyle = SPELL.ice_wall.colour; g.lineCap = 'round';
     g.lineWidth = tun.wall_thickness + 6; g.globalAlpha = 0.25; line(w[0], w[1], w[2], w[3]);
@@ -324,6 +325,7 @@ function draw(now) {
   }
   if (S.match && showAim()) drawAim();
   balls.forEach((b, i) => drawBall(i, b));
+  if (S.phase === 'play') drawReveal(S.play.result, S.play.t);
   if (S.phase === 'target' && S.target) drawTarget(SPELL[S.spell], S.target);
 
   requestAnimationFrame(draw);
@@ -351,6 +353,17 @@ function drawTable() {
   g.strokeStyle = COL.feltEdge; g.lineWidth = 4; g.strokeRect(2, 2, T.width - 4, T.height - 4);
   g.strokeStyle = '#ffffff14'; g.lineWidth = 2; line(T.head_spot[0], 0, T.head_spot[0], T.height);
   for (const p of T.pockets) { g.fillStyle = COL.pocket; circle(p.x, p.y, p.r); g.fill(); }
+}
+
+/** A patch of slick or sticky table. Fainter on its last turn; the dots count the turns left. */
+function drawZone(z) {
+  const col = SURFACE[z.kind].colour, last = z.turns === 1;
+  g.save(); g.beginPath(); g.rect(0, 0, T.width, T.height); g.clip();
+  g.fillStyle = col; g.globalAlpha = last ? 0.1 : 0.2; circle(z.x, z.y, z.r); g.fill();
+  g.globalAlpha = last ? 0.35 : 0.7; g.setLineDash(z.kind === 'sticky' ? [3, 7] : []); ring(z.x, z.y, z.r, col, 2); g.setLineDash([]);
+  g.fillStyle = col;
+  for (let i = 0; i < z.turns; i++) { circle(z.x + (i - (z.turns - 1) / 2) * 10, z.y, 2.5); g.fill(); }
+  g.restore();
 }
 
 function drawBall(i, [x, y, r, fl]) {

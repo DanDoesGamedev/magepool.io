@@ -35,6 +35,7 @@ export function newMatch(data, { seed = 1, tableId = 'classic', deckIds = ['star
   const m = {
     seed: seed | 0, tableId, shooter: 0, turn: 1, winner: null,
     balls: newBalls(ctx.table),
+    zones: [], // surfaces spells left on the table: {kind, x, y, r, turns}
     players: [0, 1].map(() => ({ deck: [], hand: [], discard: [], potted: 0 })),
   };
   m.players.forEach((p, i) => {
@@ -67,9 +68,11 @@ export function playTurn(data, m0, shot, casts, opts = {}) {
     if (i !== s && !canCast(ctx.spells[c.spell], false)) throw new Error(`only the shooter can cast ${c.spell}`);
   });
   const ordered = [s, o].map(i => (casts[i] ? { ...casts[i], by: i } : null));
-  const res = runShot(ctx, m.balls, shot, ordered, opts);
+  const res = runShot(ctx, m.balls, shot, ordered, { ...opts, zones: m.zones });
 
   m.balls = res.balls;
+  // This shot counts as a turn for surfaces that were already there.
+  m.zones = res.zones.map(z => (m.zones.includes(z) ? { ...z, turns: z.turns - 1 } : z)).filter(z => z.turns > 0);
   const gained = [0, 0];
   let scratch = false;
   for (const p of res.potted) {
