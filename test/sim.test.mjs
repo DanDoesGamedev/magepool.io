@@ -17,8 +17,12 @@ function setup(cue, obj) {
 const potted = (res, id) => res.balls[id].potted;
 const cast = (spell, extra) => ({ by: 0, spell, x: 0, y: 0, angle: 0, ballId: null, ...extra });
 
+// Same table, but one spell goes off at a time the test picks (so tuning data can't break physics tests).
+const timed = (id, trigger) => ({ ...ctx, spells: { ...ctx.spells, [id]: { ...ctx.spells[id], trigger } } });
+const AT = delay => ({ on: 'delay', delay });
+
 // Straight up the middle into the top middle pocket (500, 0). Slow enough that spells
-// (at spell_delay) go off while the object ball is still rolling.
+// go off while the object ball is still rolling.
 const LANE = () => setup([500, 450], [500, 250]);
 const LANE_SHOT = { angle: UP, power: 0.3 };
 
@@ -52,8 +56,9 @@ test('fireball melts an ice wall cast at the same moment', () => {
 });
 
 test('anchor stops a rolling ball dead', () => {
-  const res = runShot(ctx, LANE(), LANE_SHOT, [cast('anchor', { ballId: 1 })]);
-  const at = res.snap[1];
+  const c = timed('anchor', AT(0.4));
+  const at = runShot(c, LANE(), LANE_SHOT, [{ spell: 'anchor', probe: true }]).snaps.anchor[1];
+  const res = runShot(c, LANE(), LANE_SHOT, [cast('anchor', { ballId: 1 })]);
   assert.ok(Math.hypot(at.vx, at.vy) > 50, 'ball should be moving when the spell goes off');
   assert.ok(!potted(res, 1));
 });
@@ -62,7 +67,7 @@ test('levitate lets the cue pass under a ball', () => {
   const shot = { angle: 0, power: 0.5 };
   const base = runShot(ctx, setup([100, 250], [900, 250]), shot, []);
   assert.notDeepEqual([base.balls[1].x, base.balls[1].y], [900, 250], 'baseline should hit the ball');
-  const res = runShot(ctx, setup([100, 250], [900, 250]), shot, [cast('levitate', { ballId: 1 })], { record: true });
+  const res = runShot(timed('levitate', AT(0.4)), setup([100, 250], [900, 250]), shot, [cast('levitate', { ballId: 1 })], { record: true });
   const lifted = res.frames.filter(f => f.b[1][3] & 2);
   assert.ok(lifted.some(f => f.b[0][0] > 900), 'cue should get past the ball while it floats');
   assert.ok(lifted.every(f => f.b[1][0] === 900 && f.b[1][1] === 250), 'floating ball is not hit');
@@ -76,12 +81,12 @@ test('shrunk ball is light and flies off faster', () => {
     return (f[i + 5].b[1][0] - f[i].b[1][0]) / (f[i + 5].t - f[i].t);
   };
   const base = runShot(ctx, setup([100, 250], [700, 250]), shot, [], { record: true });
-  const small = runShot(ctx, setup([100, 250], [700, 250]), shot, [cast('shrink', { ballId: 1 })], { record: true });
+  const small = runShot(timed('shrink', AT(0.2)), setup([100, 250], [700, 250]), shot, [cast('shrink', { ballId: 1 })], { record: true });
   assert.ok(speedAfterHit(small) > 1.3 * speedAfterHit(base));
 });
 
 test('gust pushes a resting ball along its direction', () => {
-  const res = runShot(ctx, setup([150, 450], [500, 250]), { angle: Math.PI, power: 0.05 },
+  const res = runShot(timed('gust', AT(0.2)), setup([150, 450], [500, 250]), { angle: Math.PI, power: 0.05 },
     [cast('gust', { x: 500, y: 250, angle: 0 })]);
   assert.ok(res.balls[1].x > 600, `ball at ${res.balls[1].x}`);
 });
@@ -95,4 +100,33 @@ test('aim guide finds the first ball on the line', () => {
   const g = aimGuide(ctx.table, newBalls(ctx.table), 0, 2000);
   assert.equal(g.ballId, 1);
   assert.ok(Math.abs(g.x - (700 - 2 * R)) < 0.01);
+});
+
+test('each spell goes off at its own delay after the strike', () => {
+  const c = timed('ice_wall', AT(0.25));
+  const e = runShot(c, LANE(), LANE_SHOT, [cast('ice_wall', { x: 300, y: 90 })]).events.find(x => x.type === 'cast');
+  assert.ok(Math.abs(e.t - 0.25) < 0.01, `went off at ${e.t}`);
+});
+
+test('contact spells wait for the cue ball to hit something', () => {
+  const c = timed('fireball', { on: 'contact', delay: 0.1 });
+  const res = runShot(c, LANE(), LANE_SHOT, [cast('fireball', { x: 300, y: 90 })]);
+  const e = res.events.find(x => x.type === 'cast');
+  assert.ok(res.contactT > 0.1);
+  assert.ok(Math.abs(e.t - res.contactT - 0.1) < 0.01, `contact ${res.contactT}, cast ${e.t}`);
+});
+
+test('contact spells fizzle when the cue ball hits nothing', () => {
+  const c = timed('fireball', { on: 'contact', delay: 0 });
+  const res = runShot(c, setup([500, 450], [900, 60]), { angle: Math.PI, power: 0.1 }, [cast('fireball', { x: 900, y: 80 })]);
+  assert.equal(res.contactT, null);
+  assert.ok(res.events.some(e => e.type === 'fizzle' && e.spell === 'fireball'));
+  assert.deepEqual([res.balls[1].x, res.balls[1].y], [900, 60]);
+});
+
+test('every spell has a valid trigger', () => {
+  for (const s of data.spells) {
+    assert.ok(['delay', 'contact'].includes(s.trigger?.on), `${s.id}: trigger.on`);
+    assert.ok(s.trigger.delay >= 0, `${s.id}: trigger.delay`);
+  }
 });

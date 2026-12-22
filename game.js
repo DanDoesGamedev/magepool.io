@@ -1,6 +1,6 @@
 // Mage Pool — browser client. Rules and physics live in src/ (pure, tested headless);
 // this file is input, screens and drawing.
-import { makeCtx, aimGuide, ballAt, FLAGS } from './src/sim.js';
+import { makeCtx, aimGuide, ballAt, triggerOf, FLAGS } from './src/sim.js';
 import { newMatch, playTurn } from './src/rules.js';
 import { planShot, planReaction } from './src/cpu.js';
 
@@ -44,13 +44,13 @@ const later = (ms, fn) => { const g0 = gen; setTimeout(() => gen === g0 && fn(),
 // ---------------------------------------------------------------- CPU (worker, sync fallback)
 let worker = null;
 try { worker = new Worker(new URL('./src/cpu-worker.js', import.meta.url), { type: 'module' }); } catch { worker = null; }
-function cpu(kind, shot) {
+function cpu(kind) {
   const g0 = gen;
   const started = performance.now();
-  const msg = { kind, data, match: S.match, diff: S.diff, shot };
+  const msg = { kind, data, match: S.match, diff: S.diff };
   const work = worker
     ? new Promise(res => { worker.onmessage = e => res(e.data); worker.postMessage(msg); })
-    : new Promise(res => setTimeout(() => res(kind === 'shot' ? planShot(data, S.match, S.diff) : planReaction(data, S.match, shot, S.diff)), 30));
+    : new Promise(res => setTimeout(() => res(kind === 'shot' ? planShot(data, S.match, S.diff) : planReaction(data, S.match, S.diff)), 30));
   return work.then(out => new Promise(res => setTimeout(() => gen === g0 && res(out), Math.max(0, S.diff.think_ms - (performance.now() - started)))));
 }
 
@@ -79,12 +79,14 @@ function beginTurn() {
       S.queue = [1 - s];
       S.phase = 'aim-shown';
       if (isCpu(1 - s)) { ui(`<b>${name(s)}</b> has aimed and picked a spell in secret.`); later(900, nextPick); }
-      else ui(`CPU has aimed and picked a spell in secret.`, [btn('Pick your spell', nextPick, 'go')]);
+      else ui(`<b>CPU</b> has aimed and picked a spell, both in secret.`, [btn('Pick your spell', nextPick, 'go')]);
     });
     return;
   }
-  S.phase = 'aim';
-  aimUi();
+  const aim = () => { S.phase = 'aim'; aimUi(); };
+  // Your aim is secret, so the other mage looks away before you line up.
+  if (S.mode === 'hotseat') cover(s, `${name(1 - s)}, look away. ${name(s)} aims and picks a spell in secret.`, aim);
+  else aim();
 }
 
 function aimUi() {
@@ -97,8 +99,8 @@ function aimUi() {
 function lockShot() {
   if (!S.shot) return;
   const s = S.match.shooter;
-  S.queue = [s, 1 - s];
-  nextPick();
+  S.queue = [1 - s];
+  pick(s); // still the shooter's screen: no handover until both choices are made
 }
 
 function nextPick() {
@@ -107,27 +109,27 @@ function nextPick() {
   if (isCpu(i)) {
     S.phase = 'think';
     ui(`<b>${name(i)}</b> is picking a spell…`);
-    cpu('react', S.shot).then(c => { if (S.phase !== 'think') return; S.casts[i] = c; nextPick(); });
+    cpu('react').then(c => { if (S.phase !== 'think') return; S.casts[i] = c; nextPick(); });
     return;
   }
-  if (S.mode === 'hotseat') {
-    S.phase = 'cover';
-    const c = $('cover');
-    c.style.setProperty('--c', COL.p[i]);
-    $('coverWho').textContent = name(i);
-    $('coverText').textContent = `${name(1 - i)}, look away. ${name(i)} picks a spell in secret${i === S.match.shooter ? '' : ', knowing the aim'}.`;
-    $('coverGo').textContent = `I'm ${name(i)}`;
-    $('coverGo').onclick = () => { show('cover', false); pick(i); };
-    show('cover', true);
-    $('coverGo').focus();
-    return;
-  }
-  pick(i);
+  if (S.mode === 'hotseat') cover(i, `${name(1 - i)}, look away. ${name(i)} picks a spell in secret, without seeing the aim.`, () => pick(i));
+  else pick(i);
+}
+
+function cover(i, text, then) {
+  S.phase = 'cover';
+  $('cover').style.setProperty('--c', COL.p[i]);
+  $('coverWho').textContent = name(i);
+  $('coverText').textContent = text;
+  $('coverGo').textContent = `I'm ${name(i)}`;
+  $('coverGo').onclick = () => { show('cover', false); then(); };
+  show('cover', true);
+  $('coverGo').focus();
 }
 
 function pick(i) {
   S.phase = 'pick'; S.picker = i; S.spell = null; S.target = null;
-  const role = i === S.match.shooter ? 'Your shot is locked.' : `${name(S.match.shooter)}'s aim is shown.`;
+  const role = i === S.match.shooter ? 'Your shot is locked.' : `${name(S.match.shooter)}'s aim is hidden.`;
   ui(`<b>${name(i)}</b>, pick a spell. ${role}`, [btn('Pass (keep hand)', () => commit(null), 'quiet')], S.match.players[i].hand);
 }
 
@@ -139,7 +141,7 @@ function chooseSpell(id) {
 function targetUi() {
   const sp = SPELL[S.spell];
   const how = sp.target === 'ball' ? 'Tap a ball.' : (sp.effect === 'spawn_wall' || sp.params.mode === 'directional' ? 'Tap a spot, drag to turn it.' : 'Tap a spot.');
-  ui(`<b>${sp.name}</b>: ${sp.text} ${how}`,
+  ui(`<b>${sp.name}</b> (${when(sp)}): ${sp.text} ${how}`,
     [btn('Back', () => pick(S.picker), 'quiet'), btn('Cast', () => commit({ spell: S.spell, ...S.target }), 'go', !S.target)],
     S.match.players[S.picker].hand, S.spell);
 }
@@ -162,7 +164,8 @@ function finishPlay() {
   S.match = next;
   S.lastResult = result;
   const bits = [];
-  result.casts.forEach(c => c && bits.push(`${name(c.by)} cast <b>${SPELL[c.spell].name}</b>`));
+  const fizzled = by => result.events.some(e => e.type === 'fizzle' && e.by === by);
+  result.casts.forEach(c => c && bits.push(`${name(c.by)} cast <b>${SPELL[c.spell].name}</b>${fizzled(c.by) ? ' (fizzled)' : ''}`));
   [0, 1].forEach(i => result.gained[i] && bits.push(`${name(i)} +${result.gained[i]}`));
   if (result.scratch) bits.push('cue ball potted, back to the spot');
   if (!bits.length) bits.push('No spells, nothing potted');
@@ -184,6 +187,12 @@ function gameOver() {
 
 // ---------------------------------------------------------------- DOM helpers
 function show(id, on) { $(id).classList.toggle('show', on); }
+/** When a spell goes off, in words. */
+function when(sp) {
+  const { on, delay } = triggerOf(tun, sp);
+  if (on === 'contact') return delay ? `${delay}s after first hit` : 'on first hit';
+  return `${delay}s after strike`;
+}
 function btn(label, fn, kind = '', disabled = false) { return { label, fn, kind, disabled }; }
 function ui(prompt, actions = [], hand = null, selected = null) {
   if (S.mode === 'watch') actions = [...actions, btn('Stop watching', toTitle, 'quiet')];
@@ -193,7 +202,7 @@ function ui(prompt, actions = [], hand = null, selected = null) {
     const sp = SPELL[id], el = document.createElement('button');
     el.className = 'card'; el.style.setProperty('--c', sp.colour);
     el.setAttribute('aria-pressed', String(id === selected));
-    el.innerHTML = `<span class="g">${sp.glyph}</span><span class="n">${sp.name}</span><span class="t">${sp.text}</span>`;
+    el.innerHTML = `<span class="g">${sp.glyph}</span><span class="n">${sp.name}</span><span class="w">${when(sp)}</span><span class="t">${sp.text}</span>`;
     el.onclick = () => chooseSpell(id);
     return el;
   }));
@@ -246,7 +255,10 @@ canvas.addEventListener('pointerdown', e => {
       const id = ballAt(S.match.balls, w.x, w.y, tun.target_snap);
       if (id !== null) { const b = S.match.balls[id]; S.target = { ballId: id, x: b.x, y: b.y, angle: 0 }; targetUi(); }
     } else {
-      const def = sp.effect === 'spawn_wall' ? S.shot.angle + Math.PI / 2 : S.shot.angle;
+      // Default along the shot, or along the cue-to-tap line for the mage who can't see it.
+      const cue = S.match.balls[0];
+      const dir = S.picker === S.match.shooter ? S.shot.angle : Math.atan2(w.y - cue.y, w.x - cue.x);
+      const def = sp.effect === 'spawn_wall' ? dir + Math.PI / 2 : dir;
       S.target = { x: clamp(w.x, 0, T.width), y: clamp(w.y, 0, T.height), angle: def, ballId: null };
       S.drag = { start: w, moved: false }; canvas.setPointerCapture(e.pointerId);
       targetUi();
@@ -293,12 +305,10 @@ function draw(now) {
 
   if (S.phase === 'play') {
     const P = S.play, r = P.result;
-    const slow = P.t < r.triggerT + tun.slowmo_hold ? tun.slowmo_scale
-      : Math.min(1, tun.slowmo_scale + (1 - tun.slowmo_scale) * (P.t - r.triggerT - tun.slowmo_hold) / tun.slowmo_ramp);
-    P.t += dt * slow;
+    P.t += dt * playSpeed(r, P.t);
     const f = r.frames[Math.min(r.frames.length - 1, Math.floor(P.t * tun.sim_hz / tun.record_every))];
     balls = f.b; walls = f.w;
-    if (P.t >= r.triggerT) drawReveal(r, P.t - r.triggerT);
+    drawReveal(r, P.t);
     if (P.t >= r.duration) { P.t = r.duration; finishPlay(); }
   }
 
@@ -313,7 +323,21 @@ function draw(now) {
 
   requestAnimationFrame(draw);
 }
-const showAim = () => S.shot && ['aim', 'aim-shown', 'pick', 'target', 'think', 'cover'].includes(S.phase) && S.phase !== 'cover';
+/** Time runs slow around each spell, then ramps back up. */
+function playSpeed(r, t) {
+  let k = 1;
+  for (const e of r.events) {
+    if (e.type !== 'cast' || t < e.t - tun.slowmo_lead) continue;
+    k = Math.min(k, clamp((t - e.t - tun.slowmo_hold) / tun.slowmo_ramp, 0, 1));
+  }
+  return tun.slowmo_scale + (1 - tun.slowmo_scale) * k;
+}
+/** The aim is secret: only the shooter sees it, or everyone when just watching. */
+function showAim() {
+  if (!S.shot || !['aim', 'aim-shown', 'pick', 'target', 'think'].includes(S.phase)) return false;
+  if (S.mode === 'watch' || S.phase === 'aim') return true;
+  return (S.phase === 'pick' || S.phase === 'target') && S.picker === S.match.shooter;
+}
 
 function drawTable() {
   roundRect(-RAIL, -RAIL, T.width + RAIL * 2, T.height + RAIL * 2, 18); g.fillStyle = COL.rail; g.fill();
@@ -366,12 +390,11 @@ function drawTarget(sp, t) {
   if (sp.params.mode === 'directional') arrow(t.x, t.y, t.angle, 90);
 }
 
-function drawReveal(r, since) {
-  if (since > 1.6) return;
-  const a = since < 1.2 ? 1 : 1 - (since - 1.2) / 0.4;
-  g.globalAlpha = a;
+function drawReveal(r, t) {
   for (const e of r.events) {
-    if (e.type !== 'cast' && e.type !== 'fizzle') continue;
+    const since = t - e.t;
+    if ((e.type !== 'cast' && e.type !== 'fizzle') || since < 0 || since > 1.6) continue;
+    g.globalAlpha = since < 1.2 ? 1 : 1 - (since - 1.2) / 0.4;
     const sp = SPELL[e.spell];
     if (sp.effect === 'impulse') {
       ring(e.x, e.y, sp.params.radius * Math.min(1, since * 4), sp.colour, 3);

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { data } from './data.mjs';
 import { newMatch, playTurn } from '../src/rules.js';
+import { planReaction } from '../src/cpu.js';
 
 const HAND = data.tunables.hand_size;
 
@@ -85,4 +86,11 @@ test('a match replays identically from its seed', () => {
     return m;
   };
   assert.deepEqual(play(), play());
+});
+
+test('the CPU picks its reaction without being given the shot', () => {
+  const m = newMatch(data, { seed: 5 });
+  const cast = planReaction(data, m, data.difficulties[0]);
+  assert.ok(cast === null || m.players[1].hand.includes(cast.spell));
+  assert.deepEqual(planReaction(data, m, data.difficulties[0]), cast, 'same match, same pick');
 });

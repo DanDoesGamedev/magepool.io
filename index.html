@@ -52,6 +52,7 @@
       background: #0d1428; border: 1px solid var(--line); border-top: 3px solid var(--c); display: flex; flex-direction: column; gap: 2px; }
     .card .g { font-size: 22px; line-height: 1; color: var(--c); }
     .card .n { font-weight: 650; font-size: 13px; }
+    .card .w { font-size: 11.5px; color: var(--muted); }
     .card .t { display: none; font-size: 11.5px; color: var(--muted); }
     .card[aria-pressed="true"] { background: #13203d; border-color: var(--c); }
     @media (min-width: 760px) and (min-height: 560px) { .card { width: 150px; } .card .t { display: block; } }
@@ -107,7 +108,7 @@
   <section class="layer show" id="title">
     <div class="wrap">
       <h1>Mage <span class="p">Pool</span></h1>
-      <p class="lede">Two wizards play pool. Every shot, both of you secretly pick a spell, and both go off at once, mid-roll. First to pot 4 of your balls wins.</p>
+      <p class="lede">Two wizards play pool. Every shot, both of you secretly pick a spell, and both go off mid-roll. First to pot 4 of your balls wins.</p>
       <div class="modes">
         <div class="mode" style="--c: var(--p1)">
           <h2><span>⇄</span> Hotseat</h2>
@@ -157,8 +158,8 @@
     <h3>How to play</h3>
     <ul>
       <li><b>Aim:</b> drag back from anywhere on the table, like a slingshot. Tap to point at a spot. Lock the shot.</li>
-      <li><b>Cast:</b> both mages pick one spell in secret (or pass). The shooter picks first, then the other mage, who saw the aim.</li>
-      <li><b>Resolve:</b> the cue strikes, time slows, and <b>both spells go off together</b>.</li>
+      <li><b>Cast:</b> both mages pick one spell in secret (or pass). The aim is secret too, so guess where the shot is going.</li>
+      <li><b>Resolve:</b> the cue strikes and each spell goes off at its own moment: a set time after the strike, or when the cue ball first hits something. No hit, no spell.</li>
       <li>Amber balls are P1's, lilac are P2's. A ball counts for its owner, whoever potted it.</li>
       <li>You hold 3 spells from a 6-spell deck. Cast spells are replaced. Shooter swaps every turn.</li>
     </ul>

@@ -2,6 +2,6 @@
 import { planShot, planReaction } from './cpu.js';
 
 onmessage = ({ data: msg }) => {
-  const { kind, data, match, diff, shot } = msg;
-  postMessage(kind === 'shot' ? planShot(data, match, diff) : planReaction(data, match, shot, diff));
+  const { kind, data, match, diff } = msg;
+  postMessage(kind === 'shot' ? planShot(data, match, diff) : planReaction(data, match, diff));
 };
