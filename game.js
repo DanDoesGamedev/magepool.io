@@ -435,3 +435,5 @@ document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.clo
 window.__magepool = S;
 
 requestAnimationFrame(draw);
+
+window.DDGDMenu?.setup({ playing: () => S.phase !== 'title' });
