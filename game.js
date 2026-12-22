@@ -4,6 +4,8 @@ import { makeCtx, aimGuide, ballAt, triggerOf, FLAGS } from './src/sim.js';
 import { newMatch, playTurn, canCast } from './src/rules.js';
 import { newSeries, startFrame, endFrame, seriesWinner, canRemove, draft, cpuDraft } from './src/draft.js';
 import { pickDeck, pickDraft } from './src/decks-ui.js';
+import { Netplay } from './src/netplay.js';
+import { hostRoom, joinRoom, cleanCode, CODE_LENGTH } from './src/peer-link.js';
 import { load as recall, save as remember } from './src/store.js';
 import { planShot, planReaction } from './src/cpu.js';
 
@@ -37,10 +39,11 @@ const S = {
   spell: null,         // spell id being targeted
   target: null,        // {x, y, angle, ballId}
   drag: null,          // pointer drag in world units
+  net: null,           // online: Netplay, whose `me` is this browser's player
   play: null,          // playback {result, next, t}
   lastResult: null,
 };
-const name = i => (S.mode === 'cpu' ? (i === 0 ? 'You' : 'CPU') : S.mode === 'watch' ? `CPU ${i + 1}` : `P${i + 1}`);
+const name = i => (S.mode === 'online' ? (i === S.net.me ? 'You' : 'Rival') : S.mode === 'cpu' ? (i === 0 ? 'You' : 'CPU') : S.mode === 'watch' ? `CPU ${i + 1}` : `P${i + 1}`);
 const isCpu = i => S.mode === 'watch' || (S.mode === 'cpu' && i === 1);
 const WATCH_DIFF = 'medium';
 const WATCH_FIRST_DECKS = ['storm', 'ember'];
@@ -97,6 +100,7 @@ function openTable(match) {
 function beginTurn() {
   S.shot = null; S.casts = [null, null]; S.spell = null; S.target = null; S.play = null;
   const s = S.match.shooter;
+  if (S.mode === 'online' && s !== S.net.me) return pick(S.net.me); // both choose at the same time
   if (isCpu(s)) {
     S.phase = 'think';
     ui(`<b>${name(s)}</b> is lining up a shot…`);
@@ -177,11 +181,11 @@ function targetUi() {
 function commit(cast) {
   S.casts[S.picker] = cast;
   S.spell = null; S.target = null;
+  if (S.mode === 'online') return lockOnline(cast);
   nextPick();
 }
 
-function resolve() {
-  const { match, result } = playTurn(data, S.match, S.shot, S.casts, { record: true });
+function resolve({ match, result } = playTurn(data, S.match, S.shot, S.casts, { record: true })) {
   S.play = { result, next: match, t: 0, revealed: false };
   S.phase = 'play';
   ui('', [btn('Skip', () => { S.play.t = result.duration; }, 'quiet')]);
@@ -204,12 +208,111 @@ function finishPlay() {
   ui(bits.join(' · '), [btn(`${name(next.shooter)} to shoot`, beginTurn, 'go')]);
 }
 
+// ---------------------------------------------------------------- online turns
+/** Swap locked picks with the other browser, then play the shot. The host's result is final. */
+async function lockOnline(cast) {
+  const g0 = gen, { net } = S, { me } = net, { turn, shooter } = S.match;
+  S.phase = 'wait';
+  ui('Locked in. Waiting for your rival…');
+  await online(async () => {
+    const theirs = await net.exchange(turn, { shot: shooter === me ? S.shot : null, cast });
+    if (gen !== g0) return;
+    if (shooter !== me) S.shot = theirs.shot;
+    if (!S.shot) throw new Error('Your rival sent no shot.');
+    S.casts[me] = cast; S.casts[1 - me] = theirs.cast;
+    const played = playTurn(data, S.match, S.shot, S.casts, { record: true });
+    if (net.isHost) net.sendState(turn, played.match);
+    else played.match = await net.state(turn);
+    if (gen === g0) resolve(played);
+  });
+}
+
+/** Start a game with the other browser: the first one, or a rematch once both ask for it. */
+async function startOnline(ready) {
+  await online(async () => {
+    const g0 = gen, { seed, decks } = await ready;
+    if (gen !== g0) return;
+    gen++;
+    S.mode = 'online'; S.series = null; S.decks = decks.map(deck => ({ deck }));
+    show('online', false);
+    openTable(newMatch(data, { seed, decks }));
+  });
+}
+
+/** Run a step that needs the other browser; if it fails, end the match and say why. */
+async function online(step) {
+  const { net } = S;
+  try { await step(); } catch (e) { if (S.net === net) { net.leave(e.message); endOnline(e.message); } }
+}
+function endOnline(why) {
+  S.net = null;
+  toTitle();
+  openOnline(why, true);
+}
+
+let room = null, onlineDeck = null;
+function say(text, bad = false) { $('netSay').textContent = text; $('netSay').classList.toggle('bad', bad); }
+function openOnline(text = '', bad = false) {
+  show('title', false); show('online', true);
+  $('netStart').classList.remove('hidden'); $('netRoom').classList.add('hidden');
+  say(text, bad);
+}
+function closeRoom() { room?.cancel(); room = null; }
+
+async function chooseOnline() {
+  show('title', false);
+  const d = await pickDeck({ data, who: 'You', colour: COL.p[0], slot: 'online', go: 'Next: room', when });
+  if (!d) return show('title', true);
+  onlineDeck = d.deck;
+  openOnline();
+}
+
+/** Wait for the other browser on `r`, swap decks and start. */
+async function meet(r, isHost) {
+  room = r;
+  try {
+    const link = await r.joined;
+    if (room !== r) return link.close();
+    say('Connected. Setting up the table…');
+    const net = S.net = new Netplay(link, isHost);
+    net.onDrop = why => { if (S.net === net) { room = null; endOnline(why); } };
+    startOnline(net.handshake(data, onlineDeck));
+  } catch (e) { if (room === r) { closeRoom(); openOnline(e.message, true); } }
+}
+
+$('playOnline').onclick = chooseOnline;
+$('netBack').onclick = () => { closeRoom(); S.net?.leave(); S.net = null; show('online', false); show('title', true); };
+$('netHost').onclick = () => {
+  if (!onlineDeck) onlineDeck = data.decks[0].id;
+  say('Opening a room…');
+  $('netStart').classList.add('hidden');
+  meet(hostRoom(code => {
+    $('netShow').textContent = code;
+    $('netRoom').classList.remove('hidden');
+    say('Waiting for your friend. They join with this code or your link.');
+    $('netCopy').onclick = async () => {
+      const u = new URL(location.href); u.searchParams.set('room', code); u.hash = '';
+      try { await navigator.clipboard.writeText(u.href); $('netCopy').textContent = 'Link copied'; } catch { $('netCopy').textContent = 'Copying is blocked: share the code'; }
+      setTimeout(() => { $('netCopy').textContent = 'Copy invite link'; }, 2500);
+    };
+  }), true);
+};
+$('netJoin').onsubmit = e => {
+  e.preventDefault();
+  const code = cleanCode($('netCode').value);
+  if (code.length !== CODE_LENGTH) return say(`Room codes are ${CODE_LENGTH} letters.`, true);
+  say('Joining…');
+  $('netStart').classList.add('hidden');
+  meet(joinRoom(code), false);
+};
+
 function gameOver() {
   S.phase = 'over';
   const w = S.match.winner;
   if (S.series) S.series = endFrame(data, S.series, w);
   const more = S.series && seriesWinner(data, S.series) === null;
-  $('overVerb').textContent = !S.series ? 'wins' : more ? `takes frame ${S.series.frame - 1}` : 'wins the match';
+  const s = name(w) === 'You' ? '' : 's';
+  $('overVerb').textContent = !S.series ? `win${s}` : more ? `take${s} frame ${S.series.frame - 1}` : `win${s} the match`;
   $('nextFrame').classList.toggle('hidden', !more);
   $('rematch').classList.toggle('hidden', !!more);
   $('over').style.setProperty('--c', COL.p[w]);
@@ -280,7 +383,7 @@ function hud() {
       : `<span class="pips">${pips}</span><span class="name">${name(i)}</span>${HAT}`;
   });
   const frame = S.series ? `Frame ${S.series.frame} (${S.series.wins.join('–')}) · ` : '';
-  $('status').textContent = frame + (S.mode === 'cpu' ? `${S.diff.name} · ${S.decks[1].name}` : S.mode === 'watch' ? `Watching · ${S.diff.name}` : `Shot ${S.match.turn}`);
+  $('status').textContent = frame + (S.mode === 'cpu' ? `${S.diff.name} · ${S.decks[1].name}` : S.mode === 'online' ? `Online · shot ${S.match.turn}` : S.mode === 'watch' ? `Watching · ${S.diff.name}` : `Shot ${S.match.turn}`);
 }
 
 // ---------------------------------------------------------------- view transform
@@ -523,13 +626,19 @@ $('playCpu').onclick = () => chooseDecks('cpu');
 $('nextFrame').onclick = draftRound;
 const formats = [...document.querySelectorAll('[name=format]')];
 formats.forEach(f => { f.checked = f.value === recall('format', 'single'); f.onchange = () => remember('format', f.value); });
-$('rematch').onclick = () => startMatch(S.mode, S.decks);
+$('rematch').onclick = () => {
+  if (S.mode !== 'online') return startMatch(S.mode, S.decks);
+  $('overText').textContent = 'Waiting for your rival to accept a rematch…';
+  $('rematch').classList.add('hidden');
+  startOnline(S.net.nextGame());
+};
 $('watch').onclick = () => startMatch('watch', watchedOnce ? [randomDeck(), randomDeck()] : WATCH_FIRST_DECKS.map(d => ({ name: d, deck: d })));
 $('toTitle').onclick = toTitle;
 function toTitle() {
   gen++;
+  S.net?.leave(); S.net = null; closeRoom();
   S.phase = 'title'; S.match = null; S.mode = null;
-  ['over', 'draft', 'cover'].forEach(id => show(id, false)); show('title', true);
+  ['over', 'draft', 'cover', 'online'].forEach(id => show(id, false)); show('title', true);
   $('hud').classList.add('hidden'); $('panel').classList.add('hidden');
 }
 $('openRules').onclick = () => $('rules').showModal();
@@ -538,6 +647,10 @@ document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => b.clo
 
 // test hook: lets the headless browser check read the state (no gameplay effect)
 window.__magepool = S;
+
+// An invite link goes straight to picking a deck, with the code filled in.
+const invite = cleanCode(new URLSearchParams(location.search).get('room'));
+if (invite) { $('netCode').value = invite; chooseOnline(); }
 
 requestAnimationFrame(draw);
 
