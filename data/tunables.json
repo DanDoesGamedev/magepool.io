@@ -15,7 +15,8 @@
 
   "spell_delay": 0.4,
   "slowmo_scale": 0.25,
-  "slowmo_hold": 0.8,
+  "slowmo_lead": 0.15,
+  "slowmo_hold": 0.35,
   "slowmo_ramp": 0.5,
 
   "hand_size": 3,

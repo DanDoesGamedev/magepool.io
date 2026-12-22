@@ -5,7 +5,8 @@
 //   Shooting:  pick ~N candidate shots (ghost-ball pots + a few random)
 //              → score each with no spells → keep the top K
 //              → for each, try every cast in hand vs a few guesses at your cast
-//   Reacting:  your shot is known → try every cast in hand vs guesses at your cast
+//   Reacting:  your shot is hidden → guess the shots you'd most like (`aim_guesses`),
+//              then try every cast in hand against those guesses
 import { runShot, makeCtx } from './sim.js';
 import { rand } from './rules.js';
 
@@ -22,7 +23,7 @@ export function planShot(data, m, diff) {
 
   let best = null;
   for (const { shot } of ranked) {
-    const pick = bestCast(ctx, m, me, shot, true, diff, rng);
+    const pick = bestCast(ctx, m, me, shot, diff, rng);
     if (!best || pick.score > best.score) best = { shot, ...pick };
   }
   const shot = {
@@ -32,37 +33,56 @@ export function planShot(data, m, diff) {
   return { shot, cast: best.cast };
 }
 
-/** CPU isn't shooting: it sees your locked shot and picks a cast. */
-export function planReaction(data, m, shot, diff) {
+/** CPU isn't shooting: your shot is hidden, so it plans against the shots it thinks you'd pick. */
+export function planReaction(data, m, diff) {
   const ctx = makeCtx(data, m.tableId);
-  const me = 1 - m.shooter, rng = { seed: (m.seed ^ (m.turn * 104729)) | 0 };
-  return bestCast(ctx, m, me, shot, false, diff, rng).cast;
+  const them = m.shooter, me = 1 - them, rng = { seed: (m.seed ^ (m.turn * 104729)) | 0 };
+  const guesses = shotCandidates(ctx, m, them, Math.max(6, diff.shot_samples >> 1), rng)
+    .map(shot => ({ shot, score: score(ctx, m, them, runShot(ctx, m.balls, shot, [])) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, diff.aim_guesses);
+
+  const hand = unique(m.players[me].hand);
+  const mine = [null], seen = new Set();
+  for (const { shot } of guesses) {
+    for (const c of castOptions(ctx, m, hand, snapsFor(ctx, m, shot, hand), me)) {
+      const key = JSON.stringify([c.spell, c.ballId, Math.round(c.x / 20), Math.round(c.y / 20), Math.round(c.angle * 4)]);
+      if (!seen.has(key)) { seen.add(key); mine.push(c); }
+    }
+  }
+  return choose(mine, c => guesses.map(g => score(ctx, m, me, runShot(ctx, m.balls, g.shot, [null, c]))), diff, rng).cast;
 }
 
-function bestCast(ctx, m, me, shot, iShoot, diff, rng) {
+function bestCast(ctx, m, me, shot, diff, rng) {
   const them = 1 - me;
-  const base = runShot(ctx, m.balls, shot, []);
-  const mine = [null, ...castOptions(ctx, m, unique(m.players[me].hand), base.snap, me)];
+  const hand = unique(m.players[me].hand), theirs = unique(allSpells(m.players[them]));
+  const snaps = snapsFor(ctx, m, shot, unique([...hand, ...theirs]));
+  const mine = [null, ...castOptions(ctx, m, hand, snaps, me)];
   // Your hand is hidden, so guess from your whole deck.
-  const theirPool = castOptions(ctx, m, unique(allSpells(m.players[them])), base.snap, them);
+  const theirPool = castOptions(ctx, m, theirs, snaps, them);
   const guesses = [null];
   for (let i = 0; i < diff.opp_guesses && theirPool.length; i++) {
     guesses.push(theirPool.splice(Math.floor(rand(rng) * theirPool.length), 1)[0]);
   }
+  return choose(mine, c => guesses.map(g => score(ctx, m, me, runShot(ctx, m.balls, shot, [c, g]))), diff, rng);
+}
 
+/** Pick the option with the best mix of average and worst case; low spell_skill picks at random. */
+function choose(options, scoresFor, diff, rng) {
   let best = { cast: null, score: -Infinity };
-  for (const c of mine) {
-    const scores = guesses.map(g => {
-      const casts = iShoot ? [c, g] : [g, c];
-      return score(ctx, m, me, runShot(ctx, m.balls, shot, casts));
-    });
+  for (const c of options) {
+    const scores = scoresFor(c);
     const mean = scores.reduce((a, b) => a + b, 0) / scores.length;
     const s = (1 - diff.pessimism) * mean + diff.pessimism * Math.min(...scores);
     if (s > best.score) best = { cast: c, score: s };
   }
-  if (rand(rng) > diff.spell_skill) best.cast = mine[Math.floor(rand(rng) * mine.length)];
+  if (rand(rng) > diff.spell_skill) best.cast = options[Math.floor(rand(rng) * options.length)];
   return best;
 }
+
+/** Where the balls are at the moment each spell would go off (missing: it would fizzle). */
+const snapsFor = (ctx, m, shot, spellIds) =>
+  runShot(ctx, m.balls, shot, spellIds.map(spell => ({ spell, probe: true }))).snaps;
 
 /** How good a shot result is for player `me`. Wins dominate, then balls, then leave. */
 function score(ctx, m, me, res) {
@@ -110,20 +130,20 @@ function shotCandidates(ctx, m, me, n, rng) {
 }
 
 /** Sensible targets for each spell, read from where balls are when spells go off. */
-function castOptions(ctx, m, spellIds, snap, by) {
+function castOptions(ctx, m, spellIds, snaps, by) {
   const { table, spells } = ctx;
-  const live = snap.filter(b => !b.potted);
-  const speed = b => Math.hypot(b.vx, b.vy);
-  const moving = live.filter(b => speed(b) > 30).sort((a, b) => speed(b) - speed(a)).slice(0, 2);
-  const nearPocket = live
-    .map(b => ({ b, p: nearest(table.pockets, b) }))
-    .filter(({ b, p }) => b.owner >= 0 && Math.hypot(p.x - b.x, p.y - b.y) < 140);
-  const keyBalls = unique([...moving.map(b => b.id), ...nearPocket.map(x => x.b.id)]).slice(0, 4);
-
   const out = [];
   for (const id of spellIds) {
+    if (!snaps[id]) continue;
     const s = spells[id];
+    const live = snaps[id].filter(b => !b.potted);
+    const speed = b => Math.hypot(b.vx, b.vy);
+    const moving = live.filter(b => speed(b) > 30).sort((a, b) => speed(b) - speed(a)).slice(0, 2);
+    const nearPocket = live
+      .map(b => ({ b, p: nearest(table.pockets, b) }))
+      .filter(({ b, p }) => b.owner >= 0 && Math.hypot(p.x - b.x, p.y - b.y) < 140);
     if (s.target === 'ball') {
+      const keyBalls = unique([...moving.map(b => b.id), ...nearPocket.map(x => x.b.id)]).slice(0, 4);
       for (const ballId of keyBalls) out.push({ spell: id, ballId, x: 0, y: 0, angle: 0 });
       continue;
     }

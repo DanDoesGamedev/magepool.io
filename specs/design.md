@@ -33,7 +33,8 @@ flowchart LR
 
 ### A turn (from Dan's notes in the Masterfile)
 - One mage **shoots**; the other **doesn't**. Both may **cast**.
-- Neither sees the other's spell until it happens. **Both resolve at the same moment.**
+- Neither sees the other's spell until it happens. Each spell then goes off at its own moment (below).
+- **The aim is hidden too:** the other mage picks without seeing the shot.
 - Hand: **3 spells** drawn from a **6-card deck**. Played spells are discarded and you draw back to 3.
 
 ### Spell timing
@@ -43,25 +44,32 @@ sequenceDiagram
   participant S as Shooter
   participant O as Opponent
   participant T as Table
-  S->>T: aim + power (locked)
+  S->>T: aim + power (locked, hidden)
   S->>T: pick spell (hidden)
   O->>T: pick spell (hidden)
   T->>T: cue strikes, time slows
-  T-->>S: both spells trigger at t = spell_delay
+  T-->>S: delay spells go off at their own time
+  T-->>S: contact spells go off when the cue ball first hits a ball
   T->>T: physics resumes until rest
 ```
 
-- Spells trigger on a timer after the strike (`spell_delay`). Some spells, like levitate, have a duration.
+- When a spell goes off is data: `trigger: { on, delay }` in `spells.json`. Some spells, like levitate, also have a duration.
+
+| `on` | Goes off | If the cue ball hits nothing |
+|---|---|---|
+| `delay` | `delay` seconds after the strike | Still goes off |
+| `contact` | `delay` seconds after the cue ball first touches a ball | Fizzles |
+
 - **Table surfaces** (slick, sticky) stay after some spells → Later issue.
 
 ### Hotseat hidden pick
-- Picker A chooses → screen blanks → "Pass to B" → B chooses → resolve.
+- Screen blanks → A aims and picks → "Pass to B" → B picks, aim hidden → resolve. One handover per turn.
 
 ## 3. Content as data
 
 | File | One row is | Key fields |
 |---|---|---|
-| `data/spells.json` | a spell card | `id`, `name`, `target` (ball/table/zone), `effect`, `params`, `duration` |
+| `data/spells.json` | a spell card | `id`, `name`, `target` (ball/table/zone), `effect`, `params`, `duration`, `trigger` |
 | `data/decks.json` | a starting deck | `id`, `spells[]` |
 | `data/tables.json` | a table layout | `id`, `pockets[]`, `balls[]`, `head_spot` |
 | `data/difficulties.json` | a CPU skill level | `shot_samples`, `top_shots`, `opp_guesses`, `pessimism`, `aim_noise`, `power_noise`, `spell_skill` |
@@ -80,7 +88,7 @@ MVP deck (6): **Ice Wall, Fireball (burns through walls), Levitate, Gust, Shrink
 | `table_friction` | rolling slowdown per 1/120 s | 0.993 |
 | `rolling_decel` | constant slowdown, units/s² | 60 |
 | `slowmo_scale` | time scale while spells act | 0.25 |
-| `spell_delay` | seconds after strike | 0.4 |
+| `spell_delay` | seconds after strike, for a spell with no `trigger` | 0.4 |
 | `hand_size` | spells in hand | 3 |
 | `balls_to_win` | potted to win | 4 |
 
