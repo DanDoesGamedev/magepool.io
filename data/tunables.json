@@ -19,6 +19,7 @@
   "slowmo_hold": 0.35,
   "slowmo_ramp": 0.5,
 
+  "surface_turns": 3,
   "hand_size": 3,
   "balls_to_win": 4,
   "scratch_penalty": 0,

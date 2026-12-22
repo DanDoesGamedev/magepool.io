@@ -61,7 +61,7 @@ sequenceDiagram
 | `delay` | `delay` seconds after the strike | Still goes off |
 | `contact` | `delay` seconds after the cue ball first touches a ball | Fizzles |
 
-- **Table surfaces** (slick, sticky) stay after some spells → Later issue.
+- **Table surfaces** stay after some spells (`surface: { kind, radius, turns? }`) for `surface_turns` shots, then fade. Ice Wall leaves **slick** ice (balls roll on); Fireball leaves **scorched** felt (balls drag) and burns off slick ice.
 
 ### Hotseat hidden pick
 - Screen blanks → A aims and picks → "Pass to B" → B picks, aim hidden → resolve. One handover per turn.
@@ -70,7 +70,8 @@ sequenceDiagram
 
 | File | One row is | Key fields |
 |---|---|---|
-| `data/spells.json` | a spell card | `id`, `name`, `target` (ball/point/cue), `effect`, `params`, `duration`, `trigger`, `caster` |
+| `data/spells.json` | a spell card | `id`, `name`, `target` (ball/point/cue), `effect`, `params`, `duration`, `trigger`, `caster`, `surface` |
+| `data/surfaces.json` | a kind of table surface | `id`, `drag` (1 = normal felt), `colour` |
 | `data/decks.json` | a starting deck | `id`, `spells[]` |
 | `data/tables.json` | a table layout | `id`, `pockets[]`, `balls[]`, `head_spot` |
 | `data/difficulties.json` | a CPU skill level | `shot_samples`, `top_shots`, `opp_guesses`, `pessimism`, `aim_noise`, `power_noise`, `spell_skill` |
@@ -131,7 +132,7 @@ Art: **2D stereotypical wizards** as simple silhouettes either side of the table
 | About box crediting /u/Ninwa | Active |
 | CPU opponent with difficulty slider (#8) | Active |
 | Spell table to 15 cards | Pending |
-| Table surfaces left by spells | Pending |
+| Table surfaces left by spells (#5) | Done |
 | PeerJS with hidden picks | Pending |
 | Deckbuilding between frames | Not planned |
 

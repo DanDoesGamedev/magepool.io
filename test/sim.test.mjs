@@ -177,3 +177,16 @@ test('a phased cue ball cannot be potted', () => {
   assert.ok(potted(runShot(ctx, at(), shot, []), 0));
   assert.ok(!potted(runShot(ctx, at(), shot, [cast('phase')]), 0));
 });
+
+test('slick table carries a ball further, sticky table stops it short', () => {
+  const roll = kind => runShot(ctx, setup([200, 250], [900, 30]), { angle: 0, power: 0.12 }, [],
+    { zones: kind ? [{ kind, x: 300, y: 250, r: 80, turns: 1 }] : [] }).balls[0].x;
+  assert.ok(roll('slick') > roll() + 10, `slick ${roll('slick')} vs ${roll()}`);
+  assert.ok(roll('sticky') < roll() - 10, `sticky ${roll('sticky')} vs ${roll()}`);
+});
+
+test('fireball burns off slick ice under it', () => {
+  const ice = { kind: 'slick', x: 300, y: 90, r: 60, turns: 3 };
+  const res = runShot(ctx, LANE(), LANE_SHOT, [cast('fireball', { x: 300, y: 90 })], { zones: [ice] });
+  assert.ok(!res.zones.some(z => z.kind === 'slick'));
+});

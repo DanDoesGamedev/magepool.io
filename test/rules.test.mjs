@@ -105,3 +105,20 @@ test('only the shooter can cast a shot enchantment', () => {
   m.shooter = 1;
   assert.ok(playTurn(data, m, { angle: 0, power: 0.5 }, [null, seeker]).result.events.some(e => e.spell === 'seeker'));
 });
+
+test('surfaces last surface_turns turns, then fade', () => {
+  let m = newMatch(data, { seed: 1 });
+  m.players[0].hand[0] = 'ice_wall';
+  const quiet = { angle: Math.PI, power: 0.02 };
+  m = playTurn(data, m, quiet, [{ spell: 'ice_wall', x: 500, y: 60, angle: 0 }, null]).match;
+  assert.equal(m.zones.length, 1);
+  for (let i = 0; i < data.tunables.surface_turns; i++) {
+    assert.equal(m.zones.length, 1, `still there after ${i} turns`);
+    m = playTurn(data, m, quiet, [null, null]).match;
+  }
+  assert.equal(m.zones.length, 0);
+});
+
+test('every surface a spell leaves exists in surfaces.json', () => {
+  for (const s of data.spells) if (s.surface) assert.ok(data.surfaces.some(x => x.id === s.surface.kind), s.id);
+});
