@@ -69,6 +69,7 @@
     @media (max-width: 620px) { .modes { grid-template-columns: 1fr; } h1 { font-size: 36px; } }
     .mode { border: 1px solid var(--line); border-top: 3px solid var(--c); border-radius: 6px; padding: 16px; background: #0b1224;
       display: flex; flex-direction: column; gap: 10px; }
+    .mode.wide { grid-column: 1 / -1; }
     .mode h2 { margin: 0; font-size: 18px; font-weight: 650; display: flex; gap: 8px; align-items: center; }
     .mode h2 span { color: var(--c); font-size: 22px; }
     .mode p { margin: 0; color: var(--muted); }
@@ -102,6 +103,12 @@
     .pickable .n { font-weight: 700; } .pickable .w { color: var(--muted); font-size: 12px; }
     .pickable .t { display: block; color: var(--muted); font-size: 13px; }
     .pickable:disabled { opacity: .4; cursor: default; }
+    .say { color: var(--muted); min-height: 1.5em; margin: 0; } .say.bad { color: #fda4af; }
+    .join { display: flex; gap: 8px; margin: 0; }
+    .join input { font: 700 20px ui-monospace, monospace; letter-spacing: .2em; text-transform: uppercase; width: 8em; min-height: 44px; padding: 6px 12px;
+      color: var(--ink); background: #0b1224; border: 1px solid #5b6b93; border-radius: 4px; }
+    .join input::placeholder { color: #7c8bb0; }
+    .code { font: 700 44px ui-monospace, monospace; letter-spacing: .2em; margin: 8px 0 14px; color: var(--accent); }
     .sub { font-size: 15px; margin: 18px 0 8px; font-weight: 650; }
     .foot { position: sticky; bottom: -24px; margin: 14px -20px -24px; padding: 12px 20px calc(16px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line);
       display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -155,6 +162,11 @@
           </label>
           <button class="btn go" id="playCpu">Duel the CPU</button>
         </div>
+        <div class="mode wide" style="--c: var(--accent)">
+          <h2><span>⌁</span> Online</h2>
+          <p>Duel a friend on their own device. Share a room code. Always one frame.</p>
+          <button class="btn go" id="playOnline">Play online</button>
+        </div>
       </div>
       <div class="links">
         <button class="btn quiet" id="watch">Watch two CPUs</button>
@@ -186,6 +198,27 @@
         <button class="btn go" id="buildSave">Save deck</button>
         <button class="btn quiet" id="buildBack">Cancel</button>
       </div>
+    </div>
+  </section>
+
+  <section class="layer" id="online">
+    <div class="wrap">
+      <h2 class="big">Play online</h2>
+      <p class="say" id="netSay" role="status"></p>
+      <div id="netStart">
+        <h3 class="sub">Start a room</h3>
+        <button class="btn go" id="netHost">Open a room</button>
+        <h3 class="sub"><label for="netCode">Or join with a code</label></h3>
+        <form class="join" id="netJoin">
+          <input id="netCode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="5" placeholder="ABCDE">
+          <button class="btn go">Join</button>
+        </form>
+      </div>
+      <div id="netRoom" class="hidden">
+        <p class="code" id="netShow"></p>
+        <button class="btn" id="netCopy">Copy invite link</button>
+      </div>
+      <div class="foot"><button class="btn quiet" id="netBack">Back</button></div>
     </div>
   </section>
 

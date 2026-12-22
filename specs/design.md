@@ -27,7 +27,7 @@ flowchart LR
 
 - **Hook:** the **hidden simultaneous pick**. "He always casts ice wall, so I'll fire up my ball." It's a mind game on top of a physics shot.
 - **Win state:** first to pot **4** of your balls.
-- **Online is cheap:** only the card id is sent per pick.
+- **Online is cheap:** only the shot and the pick are sent. Both browsers play the same shot; the host's result is final.
 
 ## 2. Rules
 
@@ -67,6 +67,12 @@ sequenceDiagram
 - First to 2 frames. Decks carry over (`src/draft.js`).
 - Between frames both mages see one shared offer of 3 spells, weighted by `rarity`. **The loser chooses first**, then the winner from what's left: take one, remove one of yours (minimum 4 cards), or keep the deck.
 - The loser breaks the next frame.
+
+### Online (`src/netplay.js`, `src/peer-link.js`)
+1. Host opens a room and shares a 5-letter code or link; both bring a deck.
+2. Each turn both mages choose at once. Each browser sends a **hash** of its choice; once both hashes are in, each sends the choice, which must match its hash.
+3. Both play the shot; the host sends the result to keep them in step.
+4. A lost connection or a changed pick ends the match and says why.
 
 ### Hotseat hidden pick
 - Screen blanks → A aims and picks → "Pass to B" → B picks, aim hidden → resolve. One handover per turn.
