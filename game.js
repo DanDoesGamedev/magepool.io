@@ -2,7 +2,9 @@
 // this file is input, screens and drawing.
 import { makeCtx, aimGuide, ballAt, triggerOf, FLAGS } from './src/sim.js';
 import { newMatch, playTurn, canCast } from './src/rules.js';
-import { pickDeck } from './src/decks-ui.js';
+import { newSeries, startFrame, endFrame, seriesWinner, canRemove, draft, cpuDraft } from './src/draft.js';
+import { pickDeck, pickDraft } from './src/decks-ui.js';
+import { load as recall, save as remember } from './src/store.js';
 import { planShot, planReaction } from './src/cpu.js';
 
 const load = f => fetch(`data/${f}.json`).then(r => r.json());
@@ -25,6 +27,7 @@ const S = {
   mode: null,          // 'hotseat' | 'cpu' | 'watch' (CPU vs CPU attract mode)
   diff: null,          // difficulty row (cpu mode)
   match: null,
+  series: null,        // best of 3: {frame, wins, decks, offer, order}, null for a single frame
   decks: null,         // [{name, deck}] for each mage
   phase: 'title',      // title | aim | think | cover | pick | target | play | result | over
   shot: null,          // {angle, power}
@@ -79,7 +82,13 @@ function startMatch(mode, decks) {
   S.diff = mode === 'cpu' ? difficulties[+$('diff').value] : mode === 'watch' ? difficulties.find(d => d.id === WATCH_DIFF) : null;
   const fixed = mode === 'watch' && !watchedOnce;
   if (mode === 'watch') watchedOnce = true;
-  S.match = newMatch(data, { decks: decks.map(d => d.deck), seed: fixed ? WATCH_FIRST_SEED : (Date.now() % 2147483647) | 0 });
+  const setup = { decks: decks.map(d => d.deck), seed: fixed ? WATCH_FIRST_SEED : (Date.now() % 2147483647) | 0 };
+  S.series = mode !== 'watch' && $('title').querySelector('[name=format]:checked').value === 'series' ? newSeries(data, setup) : null;
+  openTable(S.series ? startFrame(data, S.series) : newMatch(data, setup));
+}
+
+function openTable(match) {
+  S.match = match;
   show('title', false); show('over', false);
   $('hud').classList.remove('hidden'); $('panel').classList.remove('hidden');
   beginTurn();
@@ -198,11 +207,33 @@ function finishPlay() {
 function gameOver() {
   S.phase = 'over';
   const w = S.match.winner;
+  if (S.series) S.series = endFrame(data, S.series, w);
+  const more = S.series && seriesWinner(data, S.series) === null;
+  $('overVerb').textContent = !S.series ? 'wins' : more ? `takes frame ${S.series.frame - 1}` : 'wins the match';
+  $('nextFrame').classList.toggle('hidden', !more);
+  $('rematch').classList.toggle('hidden', !!more);
   $('over').style.setProperty('--c', COL.p[w]);
   $('overWho').textContent = name(w);
-  $('overText').textContent = `${S.match.players[0].potted}–${S.match.players[1].potted} after ${S.match.turn - 1} shots.`;
+  const frames = S.series ? ` Frames: ${S.series.wins[0]}–${S.series.wins[1]}.` : '';
+  $('overText').textContent = `${S.match.players[0].potted}–${S.match.players[1].potted} after ${S.match.turn - 1} shots.${frames}`;
   show('over', true);
-  $('rematch').focus();
+  $(more ? 'nextFrame' : 'rematch').focus();
+}
+
+/** Between frames: the loser changes their deck first, from one shared offer. Then the next frame. */
+async function draftRound() {
+  const g0 = gen;
+  show('over', false);
+  S.phase = 'draft';
+  for (const [turn, i] of S.series.order.entries()) {
+    const choice = isCpu(i) ? cpuDraft(data, S.series, i) : await pickDraft({
+      data, when, who: name(i), colour: COL.p[i], offer: S.series.offer, deck: S.series.decks[i], removable: canRemove(data, S.series, i),
+      text: turn === 0 ? 'You lost the frame, so you choose first.' : S.series.offer.length < tun.draft_offer ? `${name(1 - i)} chose first and took a spell.` : `${name(1 - i)} chose first.`,
+    });
+    if (gen !== g0) return;
+    S.series = draft(data, S.series, i, choice);
+  }
+  openTable(startFrame(data, S.series));
 }
 
 // ---------------------------------------------------------------- DOM helpers
@@ -248,7 +279,8 @@ function hud() {
     el.innerHTML = i === 0 ? `${HAT}<span class="name">${name(i)}</span><span class="pips">${pips}</span>`
       : `<span class="pips">${pips}</span><span class="name">${name(i)}</span>${HAT}`;
   });
-  $('status').textContent = S.mode === 'cpu' ? `${S.diff.name} · ${S.decks[1].name}` : S.mode === 'watch' ? `Watching · ${S.diff.name}` : `Shot ${S.match.turn}`;
+  const frame = S.series ? `Frame ${S.series.frame} (${S.series.wins.join('–')}) · ` : '';
+  $('status').textContent = frame + (S.mode === 'cpu' ? `${S.diff.name} · ${S.decks[1].name}` : S.mode === 'watch' ? `Watching · ${S.diff.name}` : `Shot ${S.match.turn}`);
 }
 
 // ---------------------------------------------------------------- view transform
@@ -488,13 +520,16 @@ diffInput.max = String(difficulties.length - 1);
 diffInput.addEventListener('input', syncDiff); syncDiff();
 $('playHotseat').onclick = () => chooseDecks('hotseat');
 $('playCpu').onclick = () => chooseDecks('cpu');
+$('nextFrame').onclick = draftRound;
+const formats = [...document.querySelectorAll('[name=format]')];
+formats.forEach(f => { f.checked = f.value === recall('format', 'single'); f.onchange = () => remember('format', f.value); });
 $('rematch').onclick = () => startMatch(S.mode, S.decks);
 $('watch').onclick = () => startMatch('watch', watchedOnce ? [randomDeck(), randomDeck()] : WATCH_FIRST_DECKS.map(d => ({ name: d, deck: d })));
 $('toTitle').onclick = toTitle;
 function toTitle() {
   gen++;
   S.phase = 'title'; S.match = null; S.mode = null;
-  show('over', false); show('title', true);
+  ['over', 'draft', 'cover'].forEach(id => show(id, false)); show('title', true);
   $('hud').classList.add('hidden'); $('panel').classList.add('hidden');
 }
 $('openRules').onclick = () => $('rules').showModal();

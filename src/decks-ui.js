@@ -53,6 +53,46 @@ export function pickDeck({ data, who, colour, slot, go, when }) {
   });
 }
 
+/** Between frames: take a spell on offer, remove one of yours, or keep the deck. Resolves to a draft() choice. */
+export function pickDraft({ data, who, colour, text, offer, deck, removable, when }) {
+  let choice = {};
+  return new Promise(resolve => {
+    const same = (a, b) => a.take === b.take && a.remove === b.remove && a.at === b.at;
+    const card = (id, mine, at) => {
+      const s = data.spells.find(x => x.id === id);
+      const c = mine ? { remove: id, at } : { take: id };
+      const b = spellButton(s, when);
+      b.disabled = mine && !removable;
+      b.setAttribute('aria-pressed', String(same(c, choice)));
+      b.onclick = () => { choice = same(c, choice) ? {} : c; render(); };
+      return b;
+    };
+    const render = () => {
+      $('draftOffer').replaceChildren(...offer.map(id => card(id, false)));
+      $('draftDeck').replaceChildren(...deck.map((id, at) => card(id, true, at)));
+      const nm = id => data.spells.find(x => x.id === id).name;
+      $('draftSay').textContent = choice.take ? `Take ${nm(choice.take)}` : choice.remove ? `Remove ${nm(choice.remove)}` : 'No change picked';
+      $('draftGo').textContent = choice.take || choice.remove ? 'Confirm' : 'Keep my deck';
+    };
+    $('draft').style.setProperty('--c', colour);
+    $('draftWho').textContent = who;
+    $('draftText').textContent = text;
+    $('draftGo').onclick = () => { $('draft').classList.remove('show'); resolve({ take: choice.take, remove: choice.remove }); };
+    render();
+    $('draft').classList.add('show');
+    $('draft').scrollTop = 0;
+  });
+}
+
+/** One spell as a pickable row: glyph, name, timing, text. */
+function spellButton(s, when) {
+  const b = el('button', 'pickable', `<span class="g">${s.glyph}</span><span><span class="n">${s.name}</span> <span class="w">${when(s)}</span><span class="t">${s.text}</span></span>`);
+  b.type = 'button';
+  b.style.setProperty('--c', s.colour);
+  b.dataset.spell = s.id;
+  return b;
+}
+
 function buildDeck(data, when) {
   const size = data.tunables.deck_size, picked = new Set(builtDeck(data) || []);
   return new Promise(resolve => {
@@ -68,10 +108,7 @@ function buildDeck(data, when) {
       }
     };
     $('buildList').replaceChildren(...data.spells.map(s => {
-      const b = el('button', 'pickable', `<span class="g">${s.glyph}</span><span><span class="n">${s.name}</span> <span class="w">${when(s)}</span><span class="t">${s.text}</span></span>`);
-      b.type = 'button';
-      b.style.setProperty('--c', s.colour);
-      b.dataset.spell = s.id;
+      const b = spellButton(s, when);
       b.onclick = () => { if (!picked.delete(s.id)) picked.add(s.id); sync(); };
       return b;
     }));
